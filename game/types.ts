@@ -29,7 +29,7 @@ export const COMPOUND_BY_ID = new Map(COMPOUNDS.map(c => [c.id, c]));
 export const UNIT_NAMES = UNITS.map(u => u.name);
 
 export type CompetitionSettings = {
-  questionCount: 5 | 10;
+  questionCount: 5 | 10 | 15;
   timeLimitMinutes: number;
 };
 export type GameMode = 'four' | 'onePair' | 'twoPair';

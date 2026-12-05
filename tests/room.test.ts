@@ -230,3 +230,135 @@ it('collects a cleared draft at the cutoff and grades unanswered fields accurate
     await f.runtime.dispose();
   }
 }, 30000);
+
+it('requires reaching the last question for immediate submission and includes all four Mate players', async () => {
+  const f = await fixture(false);
+  try {
+    const { data } = await f.create(settings, 'mate', 'ホスト');
+    const questions = await questionsOf(f, data.code);
+    const host = await f.connect(data.code);
+    await host.request({ type: 'hello', role: 'mate-host', token: data.token, participantId: data.participantId, nickname: 'ホスト' });
+    for (const name of ['ゲスト1', 'ゲスト2', 'ゲスト3']) {
+      const guest = await f.connect(data.code);
+      await guest.request(credentials(name));
+    }
+    await host.request({ type: 'start' });
+    await new Promise(resolve => setTimeout(resolve, 5300));
+    expect((await host.request({ type: 'submit', seq: 1 })).code).toBe('invalid_question');
+    await host.request({ type: 'answer', seq: 1, questionId: questions[0].id, fieldId: 'choice', value: questions[0].answer.targetId });
+    for (const q of questions.slice(1, -1)) {
+      await host.request({ type: 'pass', seq: q.ordinal + 1, questionId: q.id, fieldId: 'choice' });
+    }
+    const review = await host.request({ type: 'review' });
+    expect(review.state.review.questions).toHaveLength(5);
+    expect(JSON.stringify(review.state.review)).not.toContain('targetId');
+    const submitted = await host.request({ type: 'submit', seq: 5 });
+    expect(submitted.state.own.correctCount).toBe(1);
+    expect(submitted.state.own.finishReason).toBe('submitted');
+    const done = await host.request({ type: 'finish' });
+    expect(done.state.results.ranking).toHaveLength(4);
+    expect(done.state.results.reviews).toBeUndefined();
+    expect(done.state.results.questions.at(-1).fields[0].state).toBe('unanswered');
+  } finally {
+    await f.runtime.dispose();
+  }
+}, 30000);
+
+it('keeps tied third and fifth places visible and restricts Class answer reviews to teachers', async () => {
+  const f = await fixture();
+  try {
+    const { data } = await f.create();
+    const teacher = await f.connect(data.code);
+    await teacher.request(teacherHello(data.token));
+    const students = Array.from({ length: 7 }, (_, i) => credentials(`生徒${i + 1}`));
+    const clients = await Promise.all(students.map(async student => {
+      const client = await f.connect(data.code);
+      await client.request(student);
+      return client;
+    }));
+    await teacher.request({ type: 'start' });
+    const store = await f.storage(data.code);
+    const start = Date.now() - 10000;
+    await store.exec('UPDATE room SET start_at=?,deadline_at=?', start, start + 60000);
+    for (const [i, score] of [5, 4, 3, 3, 2, 2, 1].entries()) {
+      await store.exec('UPDATE participants SET correct_count=?,finished_at=? WHERE id=?', score, start + 5000, students[i].participantId);
+    }
+    const host = await teacher.request({ type: 'finish' });
+    const ranks = (state: any) => state.results.ranking.map((row: { rank: number }) => row.rank);
+    expect(ranks(host.state)).toEqual([1, 2, 3, 3, 5, 5, 7]);
+    expect(Object.keys(host.state.results.reviews)).toHaveLength(7);
+    const student = await clients[6].request({ type: 'sync' });
+    expect(ranks(student.state)).toEqual([1, 2, 3, 3]);
+    expect(student.state.results.own.rank).toBe(7);
+    expect(student.state.results.reviews).toBeUndefined();
+    expect(student.state.participants).toBeUndefined();
+    const history = await f.fetch(`/api/rooms/${data.code}/state`, { headers: {
+      authorization: `Bearer ${students[6].token}`, 'x-participant-id': students[6].participantId,
+    } });
+    expect(history.ok).toBe(true);
+    expect((await history.json() as any).results).toEqual(student.state.results);
+  } finally {
+    await f.runtime.dispose();
+  }
+}, 30000);
+
+it('rejects immediate submission after the deadline even after reaching the final question', async () => {
+  const f = await fixture();
+  try {
+    const { data } = await f.create();
+    const teacher = await f.connect(data.code);
+    await teacher.request(teacherHello(data.token));
+    const student = await f.connect(data.code);
+    const identity = credentials();
+    await student.request(identity);
+    await teacher.request({ type: 'start' });
+    const store = await f.storage(data.code);
+    const now = Date.now();
+    await store.exec('UPDATE room SET start_at=?,deadline_at=?', now - 60000, now - 1);
+    await store.exec('UPDATE participants SET question_index=4,correct_count=2 WHERE id=?', identity.participantId);
+    const result = await student.request({ type: 'submit', seq: 1 });
+    expect(result.code).toBe('not_running');
+    expect(result.state.results.own.correctCount).toBe(2);
+    expect(result.state.results.own.finishReason).toBe('timeout');
+  } finally {
+    await f.runtime.dispose();
+  }
+}, 30000);
+
+it('preserves a passed pair and its partial score through reconnect and retry', async () => {
+  const f = await fixture();
+  try {
+    const { data } = await f.create({ ...settings, mode: 'twoPair' });
+    const teacher = await f.connect(data.code);
+    await teacher.request(teacherHello(data.token));
+    const identity = credentials();
+    const student = await f.connect(data.code);
+    await student.request(identity);
+    await teacher.request({ type: 'start' });
+    const store = await f.storage(data.code);
+    await store.exec('UPDATE room SET start_at=?,deadline_at=?', Date.now() - 1000, Date.now() + 60000);
+    const [q, next] = await questionsOf(f, data.code);
+    const [first, second] = q.answer.targetIds!.map(id => `${id}=${id}`);
+    await student.request({ type: 'answer', seq: 1, questionId: q.id, fieldId: 'pair1', value: first });
+    await student.request({ type: 'pass', seq: 2, questionId: q.id, fieldId: 'pair2' });
+    student.socket.close();
+
+    const reconnected = await f.connect(data.code);
+    const resumed = await reconnected.request({ ...identity, resumeOnly: true });
+    expect(resumed.state.own.correctCount).toBe(1);
+    const review = await reconnected.request({ type: 'review' });
+    expect(review.state.review.fields[`${q.id}:pair2`]).toBe('passed');
+    expect(review.state.review.fields[`${next.id}:pair1`]).toBeUndefined();
+    expect(review.state.drafts[`${q.id}:pair1`]).toBe(first);
+    expect(JSON.stringify(review.state.review)).not.toContain('correctValues');
+
+    const answer = { type: 'answer', seq: 3, questionId: q.id, fieldId: 'pair2', value: second };
+    expect((await reconnected.request(answer)).state.own.correctCount).toBe(2);
+    expect((await reconnected.request(answer)).state.own.correctCount).toBe(2);
+    const refreshed = await reconnected.request({ type: 'review' });
+    expect(refreshed.state.review.fields[`${q.id}:pair2`]).toBe('correct');
+    expect(refreshed.state.own.questionIndex).toBe(1);
+  } finally {
+    await f.runtime.dispose();
+  }
+}, 30000);

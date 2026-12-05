@@ -1,13 +1,14 @@
 import type { AnswerFieldId, OrgoGameSettings, PublicQuestion, QuestionPrompt } from '../game/types';
 export type Credential = { code: string; role: 'teacher' | 'participant' | 'mate-host'; token: string; participantId?: string; nickname?: string; expiresAtMs: number; rememberUntilMs?: number; resumeUntilMs?: number; kind?: 'class' | 'mate'; pending?: boolean };
 export type Participant = { id: string; nickname: string; correctCount: number; questionIndex: number; joinedOrder: number; finished: boolean; finishedAtMs: number | null; elapsedCs: number; lastSeq: number; finishReason: string; finalSyncUnconfirmed?: boolean; answeredCount: number; advancedQuestionCount: number };
-export type ReviewField = { id: AnswerFieldId; state: 'correct' | 'incorrect' | 'passed' | 'unanswered'; correctAnswer: string; lastAnswer: string | null; attempts: number };
-export type ReviewQuestion = { id: string; ordinal: number; prompt: QuestionPrompt; keyComparison?: unknown; fields: ReviewField[] };
+export type ReviewField = { id: AnswerFieldId; state: 'correct' | 'incorrect' | 'passed' | 'unanswered'; correctAnswer: string; lastAnswer: string | null; lastValue?: string; attempts: number };
+export type ReviewQuestion = { id: string; ordinal: number; prompt: QuestionPrompt; keyComparison?: unknown; correctValues?: string[]; fields: ReviewField[] };
 export type Ranking = Participant & { rank: number };
 export type ResultsData = { own?: Ranking; ranking?: Pick<Ranking, 'rank' | 'nickname' | 'correctCount' | 'elapsedCs' | 'finishReason' | 'finalSyncUnconfirmed'>[]; questions?: ReviewQuestion[]; reviews?: Record<string, ReviewQuestion[]>; averageCorrectCount?: number };
 export type Snapshot = {
   serverNow: number;
   room: { kind: 'class' | 'mate'; profileRevision: number; code: string; state: 'WAITING' | 'COUNTDOWN' | 'RUNNING' | 'FINISHED' | 'CANCELLED' | 'COLLECTING'; settings: OrgoGameSettings; maxScore: number; participantCount: number; startAtMs: number | null; deadlineAtMs: number | null; expiresAtMs: number; createdAtMs: number; cutoffAtMs: number | null; endReason: 'normal' | 'interrupted' };
+  excludedIds?: string[];
   lastOperation?: { seq: number; body: string };
   drafts?: Record<string, string>;
   deferred?: { questions: PublicQuestion[]; drafts: Record<string, string> };

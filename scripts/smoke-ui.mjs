@@ -19,7 +19,7 @@ try {
   // Mate create: go to the mate page, nickname + create (defaults: four-choice, 10 questions)
   await host.getByRole('link', { name: 'メイトマッチ' }).click();
   await host.getByLabel(/あなたのニックネーム/).fill('テスト太郎');
-  await host.getByRole('button', { name: 'メイトマッチを作成' }).click();
+  await host.getByRole('button', { name: 'メイトルームを作る' }).click();
   await host.locator('.room-code').waitFor({ timeout: 10000 });
   const code = (await host.locator('.room-code').textContent()).trim();
   log('ROOM code:', code);
@@ -38,7 +38,7 @@ try {
 
   await host.locator('.participant-list li').nth(1).waitFor({ timeout: 10000 });
   log('HOST lobby participants:', await host.locator('.participant-list li').count());
-  await host.getByRole('button', { name: '5秒後に開始' }).click();
+  await host.getByRole('button', { name: '問題を準備して開始' }).click();
   guest.on('console', m => log('GUEST console:', m.type(), m.text()));
   guest.on('pageerror', e => log('GUEST pageerror:', e.message));
   try { await guest.locator('.answer-choice').first().waitFor({ timeout: 20000 }); }

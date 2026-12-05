@@ -1,33 +1,83 @@
-import { COMPOUND_BY_ID } from '../game/types';
-import type { ReviewQuestion } from './protocol';
+import { COMPOUND_BY_ID, type QuestionPrompt } from '../game/types';
+import type { ReviewQuestion, Snapshot } from './protocol';
 
-function PromptView({ question }: { question: ReviewQuestion }) {
-  const p = question.prompt;
-  if (p.kind === 'four') {
-    return <div className="review-prompt">
-      {p.targetName && <p className="prompt-name">{p.targetName}</p>}
-      {p.targetStructure && <img className="structure-img" src={`/${p.targetStructure}`} alt="構造式" />}
-      {p.properties && <p className="prompt-properties">{p.properties}</p>}
-      <p className="review-choices">{p.choices.map(c => c.name ?? COMPOUND_BY_ID.get(c.id)?.nameJa ?? c.id).join(' / ')}</p>
-    </div>;
-  }
+function Structure({ path, label }: { path?: string; label: string }) {
+  return path ? <img className="structure-img small" src={`/${path}`} alt={label} /> : null;
+}
+
+export function ReviewPrompt({ prompt }: { prompt: QuestionPrompt }) {
+  if (prompt.kind === 'four') return <div className="review-prompt">
+    {prompt.targetName && <p className="prompt-name">{prompt.targetName}</p>}
+    <Structure path={prompt.targetStructure} label="問題の構造式" />
+    {prompt.properties && <p className="prompt-properties">{prompt.properties}</p>}
+    <ol className="review-options" aria-label="問題の選択肢">
+      {prompt.choices.map((choice, i) => <li key={choice.id}>
+        {choice.name ?? <Structure path={choice.structure} label={`選択肢 ${i + 1} の構造式`} />}
+      </li>)}
+    </ol>
+  </div>;
   return <div className="review-prompt">
-    <p>構造：{p.structures.map(id => COMPOUND_BY_ID.get(id)?.nameJa ?? id).join(' / ')}</p>
-    <p>名前：{p.names.map(id => COMPOUND_BY_ID.get(id)?.nameJa ?? id).join(' / ')}</p>
+    <ol className="review-options" aria-label="問題の構造式">
+      {prompt.structures.map((id, i) => <li key={id}><Structure path={COMPOUND_BY_ID.get(id)?.structureSvg} label={`構造 ${i + 1}`} /></li>)}
+    </ol>
+    <p className="review-choices">{prompt.names.map(id => COMPOUND_BY_ID.get(id)?.nameJa).join(' / ')}</p>
   </div>;
 }
 
-const STATE_LABEL = { correct: '正解', incorrect: '不正解', passed: 'パス', unanswered: '未回答' } as const;
+function answerContent(prompt: QuestionPrompt, value?: string) {
+  if (!value) return;
+  if (prompt.kind === 'four') {
+    const choice = prompt.choices.find(option => option.id === value);
+    const compound = choice && COMPOUND_BY_ID.get(choice.id);
+    if (choice) return { path: choice.structure ?? compound?.structureSvg, name: choice.name ?? compound?.nameJa };
+  } else {
+    const [structure, name] = value.split('=');
+    if (prompt.structures.includes(structure) && prompt.names.includes(name)) {
+      return { path: COMPOUND_BY_ID.get(structure)?.structureSvg, name: COMPOUND_BY_ID.get(name)?.nameJa };
+    }
+  }
+}
+
+function Answer({ content, label }: { content: NonNullable<ReturnType<typeof answerContent>>; label: string }) {
+  return <span className="pair-answer">
+    <Structure path={content.path} label={label} />
+    {content.name && <span>{content.name}</span>}
+  </span>;
+}
+
+type PreviewState = NonNullable<Snapshot['review']>['fields'][string];
+
+export function AnswerPreview({ prompt, value, slot, state }: { prompt: QuestionPrompt; value?: string; slot?: number; state?: PreviewState }) {
+  const content = answerContent(prompt, value);
+  const passed = state === 'passed' || state === 'passedRetry';
+  return <span className="review-field">
+    <span>{slot === undefined ? '回答' : `回答 ${slot}`}</span>
+    {content ? <Answer content={content} label="回答の構造式" /> : !passed && <span>未回答</span>}
+    {passed && <span className="review-state">パス・再解答可</span>}
+    {state === 'retry' && <span className="review-state">再解答可</span>}
+  </span>;
+}
+
+const STATE_LABEL = { correct: '○ 正解', incorrect: '× 不正解', passed: 'パス', unanswered: '未回答' } as const;
 
 export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
   return <ol className="review-list">{questions.map(q => <li key={q.id} className="review-item">
     <h3>{q.ordinal + 1}問目</h3>
-    <PromptView question={q} />
-    {q.fields.map(f => <p key={f.id} className={`review-field state-${f.state}`}>
-      <span className="review-state">{STATE_LABEL[f.state]}</span>
-      <span>正解：{f.correctAnswer}</span>
-      {f.lastAnswer !== null && f.lastAnswer !== f.correctAnswer && <span>あなたの回答：{f.lastAnswer}</span>}
-      {f.attempts > 1 && <span>{f.attempts}回挑戦</span>}
-    </p>)}
+    <ReviewPrompt prompt={q.prompt} />
+    {q.fields.map((f, index) => {
+      const content = answerContent(q.prompt, f.lastValue);
+      return <div key={f.id} className={`review-field state-${f.state}`}>
+        <span className="review-state">{STATE_LABEL[f.state]}</span>
+        {f.state !== 'unanswered' && <span>{q.fields.length > 1 ? `回答 ${index + 1}` : '回答'}</span>}
+        {content ? <Answer content={content} label="回答の構造式" /> : f.lastAnswer}
+        {f.attempts > 1 && <span>{f.attempts}回挑戦</span>}
+      </div>;
+    })}
+    <div className="review-field"><span>正答</span>
+      {q.correctValues?.length ? q.correctValues.map(value => {
+        const content = answerContent(q.prompt, value);
+        return content && <Answer key={value} content={content} label="正答の構造式" />;
+      }) : q.fields[0]?.correctAnswer}
+    </div>
   </li>)}</ol>;
 }

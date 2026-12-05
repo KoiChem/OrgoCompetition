@@ -14,7 +14,7 @@ try {
   await host.getByRole('button', { name: 'まとめて判定' }).click();
   await host.getByRole('button', { name: '5問', exact: true }).click();
   log('SUMMARY before create:', await host.locator('.settings-summary').textContent());
-  await host.getByRole('button', { name: 'メイトマッチを作成' }).click();
+  await host.getByRole('button', { name: 'メイトルームを作る' }).click();
   await host.locator('.room-code').waitFor({ timeout: 10000 });
   const code = (await host.locator('.room-code').textContent()).trim();
   log('ROOM code:', code, '| settings line:', await host.locator('.settings-line').first().textContent());
@@ -36,7 +36,7 @@ try {
   await guest.getByRole('button', { name: '参加する' }).click();
   await guest.locator('.participant-list li').first().waitFor({ timeout: 10000 });
   await host.locator('.participant-list li').nth(1).waitFor({ timeout: 10000 });
-  await host.getByRole('button', { name: '5秒後に開始' }).click();
+  await host.getByRole('button', { name: '問題を準備して開始' }).click();
 
   // Deferred player: answer ALL 5 questions rapidly, then submit immediately.
   // The server must receive all five answers before submit, including a later clear.

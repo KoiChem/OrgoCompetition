@@ -3,6 +3,7 @@ import { COMPOUND_BY_ID, type AnswerFieldId, type PublicQuestion } from '../game
 import type { ClientMessage, ServerMessage, Snapshot, Verdict } from './protocol';
 import type { RoomConnection } from './socket';
 import { playAnswerSound } from './host-sound';
+import { AnswerPreview, ReviewPrompt } from './Review';
 import { ReopenSubmission } from './ReopenSubmission';
 import { mergeDrafts, readDrafts, writeDraft } from './drafts';
 
@@ -99,24 +100,28 @@ function ImmediatePlayer({ snapshot, send, verdictSignal, connected, onReview }:
   const [targetId, setTargetId] = useState<string | null>(null);
   const question = review?.questions.find(item => item.id === targetId) ?? snapshot.question;
   const frontier = snapshot.own?.questionIndex ?? 0;
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<{ text: string; state?: 'correct' | 'incorrect' }>();
+  const [confirming, setConfirming] = useState(false);
+  const canSubmit = frontier >= snapshot.room.settings.questionCount - 1;
+  const submitLock = useRef(false);
   const [sel, setSel] = useState<{ structure: string | null; name: string | null }>({ structure: null, name: null });
   const [busy, setBusy] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const lastVerdictN = useRef(0);
   const questionId = question?.id;
 
-  useEffect(() => { setSel({ structure: null, name: null }); setFeedback(''); }, [questionId]);
+  useEffect(() => { setSel({ structure: null, name: null }); }, [questionId]);
   useEffect(() => {
     if (!verdictSignal || verdictSignal.n === lastVerdictN.current) return;
     lastVerdictN.current = verdictSignal.n;
     const v = verdictSignal.verdict;
     playAnswerSound(v.correct);
-    if (v.passed) setFeedback('パスしました');
+    const label = `${v.questionNumber ?? (question?.ordinal ?? 0) + 1}問目`;
+    if (v.passed) setFeedback({ text: `${label}　パスしました` });
     else if (v.correct) {
-      setFeedback('正解！');
+      setFeedback({ text: `${label}　○ 正解！`, state: 'correct' });
       setSel({ structure: null, name: null });
-    } else setFeedback('ちがうみたい。もう一度考えてみよう');
+    } else setFeedback({ text: `${label}　× もう一度考えてみよう`, state: 'incorrect' });
   }, [verdictSignal, question, sel]);
 
   useEffect(() => {
@@ -129,24 +134,46 @@ function ImmediatePlayer({ snapshot, send, verdictSignal, connected, onReview }:
   }, [question?.id, frontier, connected]);
 
   const own = snapshot.own;
-  if (own?.finished) return <section className="panel"><h2>おつかれさま！</h2><p>全問終わりました。結果の発表を待ってね。</p></section>;
+  if (own?.finished) return <section className="panel"><h2>おつかれさま！</h2><p>{own.finishReason === 'submitted' ? '提出しました。' : '全問終わりました。'}結果の発表を待ってね。</p></section>;
+  const submit = async () => {
+    if (!connected || !canSubmit || !confirming || submitLock.current || busy) return;
+    submitLock.current = true;
+    setBusy(true);
+    try { await send({ type: 'submit' }); }
+    catch { /* RoomScreen reports the server error. */ }
+    finally { submitLock.current = false; setBusy(false); }
+  };
   const openReview = async () => {
+    setReview(undefined);
+    setConfirming(false);
     setShowReview(true); setBusy(true); setTargetId(null);
-    try { setReview(await onReview()); } catch { setFeedback('問題一覧を取得できませんでした'); }
+    try { setReview(await onReview()); } catch { setFeedback({ text: '問題一覧を取得できませんでした' }); }
     finally { setBusy(false); }
   };
   if (showReview || !question) return <section className="panel play-panel play-review">
     <h2>全解答確認</h2>
-    {feedback && <p role="status">{feedback}</p>}
+    {!review && feedback && <p role="status">{feedback.text}</p>}
     {!review && <button type="button" className="secondary-button" disabled={busy || !connected} onClick={() => void openReview()}>これまでの問題を確認</button>}
-    {review && <ol className="review-list">{review.questions.slice(0, review.frontier).map(q => {
-      const retry = q.fields.some(f => ['passed', 'passedRetry'].includes(review.fields[`${q.id}:${f.id}`]));
+    {review && <ol className="review-list">{review.questions.map(q => {
+      const canReturn = q.ordinal === frontier || q.fields.some(f => review.fields[`${q.id}:${f.id}`] !== 'correct');
       return <li className="review-item" key={q.id}>
-        <span>{q.ordinal + 1}問目　{retry ? 'パス・再解答できます' : '正解'}</span>
-        {retry && <button type="button" className="secondary-button" disabled={!connected || busy} onClick={() => { setTargetId(q.id); setShowReview(false); }}>この問題に戻る</button>}
+        <h3>{q.ordinal + 1}問目</h3>
+        <ReviewPrompt prompt={q.prompt} />
+        {q.fields.map((f, i) => <p key={f.id}><AnswerPreview prompt={q.prompt} slot={q.fields.length > 1 ? i + 1 : undefined} value={snapshot.drafts?.[`${q.id}:${f.id}`]} state={review.fields[`${q.id}:${f.id}`]} /></p>)}
+        {canReturn && <button type="button" className="secondary-button" aria-label={`${q.ordinal + 1}問目 この問題へ`} disabled={!connected || busy || confirming} onClick={() => {
+          setTargetId(q.ordinal === frontier ? null : q.id);
+          setShowReview(false);
+        }}>この問題へ</button>}
       </li>;
     })}</ol>}
-    {snapshot.question && <div className="play-actions"><button type="button" className="secondary-button" onClick={() => { setTargetId(null); setShowReview(false); }}>現在の問題へ</button></div>}
+    {confirming && <p role="status">現在の回答と得点で提出します。</p>}
+    <div className="play-actions">
+      {confirming
+        ? <><button type="button" className="secondary-button" disabled={busy} onClick={() => setConfirming(false)}>取り消す</button>
+          <button type="button" className="primary-action review-confirm" disabled={!connected || busy} onClick={() => void submit()}>提出を確定する</button></>
+        : <>{snapshot.question && <button type="button" className="secondary-button" onClick={() => { setTargetId(null); setShowReview(false); }}>続きの問題へ</button>}
+          {canSubmit && review && <button type="button" className="primary-action review-submit" disabled={!connected || busy} onClick={() => setConfirming(true)}>このまま提出</button>}</>}
+    </div>
   </section>;
 
   const fieldState = (fieldId: AnswerFieldId) => targetId ? review?.fields[`${question.id}:${fieldId}`] : question.progress.fieldStates?.[fieldId];
@@ -193,19 +220,10 @@ function ImmediatePlayer({ snapshot, send, verdictSignal, connected, onReview }:
     </>}
     <div className="play-actions">
       {!targetId && <button type="button" className="secondary-button" disabled={busy || !connected} onClick={pass}>パス</button>}
-      {(snapshot.own?.questionIndex ?? 0) > 0 && <button type="button" className="secondary-button" disabled={busy || !connected} onClick={() => void openReview()}>これまでの問題</button>}
+      <button type="button" className="secondary-button" disabled={busy || !connected} onClick={() => void openReview()}>全解答確認</button>
     </div>
-    {feedback && <p className="verdict" role="status">{feedback}</p>}
+    {feedback && <p className={`verdict state-${feedback.state ?? 'passed'}`} role="status">{feedback.text}</p>}
   </section>;
-}
-
-function PairAnswer({ value, question }: { value: string; question: PublicQuestion }) {
-  const [structure, name] = value.split('=');
-  const number = question.prompt.kind === 'pair' ? question.prompt.structures.indexOf(structure) + 1 : 0;
-  return <span className="pair-answer">
-    <img className="structure-img small" src={`/${COMPOUND_BY_ID.get(structure)?.structureSvg}`} alt={`構造 ${number}`} />
-    <span>{COMPOUND_BY_ID.get(name)?.nameJa}</span>
-  </span>;
 }
 
 function DeferredPlayer({ snapshot, send, connected, serverNow }: {
@@ -389,19 +407,14 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
     <p>回答済み {answered}問 / {questions.length}問</p>
     <ol className="review-list">{questions.map((q, i) => <li className="review-item" key={q.id}>
       <h3>{i + 1}問目</h3>
-      {q.fields.map(f => {
-        const value = selections[`${q.id}:${f.id}`];
-        if (!value) return <p key={f.id}>未回答</p>;
-        if (q.prompt.kind === 'pair') return <div key={f.id}><PairAnswer value={value} question={q} /></div>;
-        const choice = q.prompt.choices.find(option => option.id === value);
-        return <p key={f.id}>{choice?.structure ? <img className="structure-img small" src={`/${choice.structure}`} alt="選んだ構造" /> : choice?.name}</p>;
-      })}
-      <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => { goto(i); setReviewing(false); }}>この問題に戻る</button>
+      <ReviewPrompt prompt={q.prompt} />
+      {q.fields.map((f, i) => <p key={f.id}><AnswerPreview prompt={q.prompt} slot={q.fields.length > 1 ? i + 1 : undefined} value={selections[`${q.id}:${f.id}`]} /></p>)}
+      <button type="button" className="secondary-button" aria-label={`${i + 1}問目 この問題へ`} disabled={!canEdit} onClick={() => { goto(i); setReviewing(false); }}>この問題へ</button>
     </li>)}</ol>
     {error}
     <div className="play-actions">
       <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => setReviewing(false)}>解答に戻る</button>
-      <button type="button" className="primary-action" disabled={!connected || !canEdit} onClick={() => void submit(false)}>{busy ? '送信中…' : '提出する'}</button>
+      <button type="button" className="primary-action review-submit" disabled={!connected || !canEdit} onClick={() => void submit(false)}>{busy ? '送信中…' : '提出する'}</button>
     </div>
   </section>;
 

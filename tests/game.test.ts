@@ -100,3 +100,22 @@ describe('evaluateField', () => {
     expect(evaluateField(q, 'pair1', `${t1}=${t2}`).correct).toBe(false);
   });
 });
+
+it('generates 15 distinct four-choice targets with three property questions', () => {
+  const questions = generateQuestionSet({ ...base, questionCount: 15, directions: ['A', 'B', 'C', 'D'] }, lcg(), DEFAULT_EXCLUSION);
+  expect(questions).toHaveLength(15);
+  expect(new Set(questions.map(q => q.answer.targetId)).size).toBe(15);
+  expect(questions.filter(q => q.prompt.kind === 'four' && ['C', 'D'].includes(q.prompt.direction))).toHaveLength(3);
+});
+
+it('generates 15 distinct boards in both pairing modes when the range allows it', () => {
+  for (const mode of ['onePair', 'twoPair'] as const) {
+    const questions = generateQuestionSet({ ...base, mode, questionCount: 15 }, lcg(), DEFAULT_EXCLUSION);
+    expect(questions).toHaveLength(15);
+    expect(new Set(questions.map(q => [...q.answer.targetIds!].sort().join('/'))).size).toBe(15);
+  }
+});
+
+it('refuses 15 property-only questions when fewer than 15 approved targets are available', () => {
+  expect(() => generateQuestionSet({ ...base, questionCount: 15, directions: ['C', 'D'] }, lcg(), DEFAULT_EXCLUSION)).toThrow(QuestionPreparationError);
+});

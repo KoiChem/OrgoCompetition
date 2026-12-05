@@ -39,17 +39,17 @@ export function TeacherArea({ onOpenRoom }: { onOpenRoom(c: Credential): void })
   return <main className="page-shell teacher-area">
     <section className="panel teacher-workspace">
       <header className="teacher-workspace-header">
-        <div>
+        <div className="teacher-workspace-heading">
           <p className="eyebrow">TEACHER</p>
           <h1>{view === 'class' ? 'クラスコンペを作る' : '教員用の管理設定'}</h1>
-          <p>{view === 'class' ? '条件を選んで、クラスのコンペを始めましょう。' : '教員のアクセスと、アプリ全体の出題を管理します。'}</p>
+          <p className="teacher-workspace-intro">{view === 'class' ? '条件を選んで、クラスのコンペを始めましょう。' : '教員のアクセスと、アプリ全体の出題を管理します。'}</p>
         </div>
         <div className="teacher-workspace-navigation">
           <span className="teacher-role">{session.isMaster ? 'マスター教員' : '許可教員'}</span>
-          <div className="teacher-identity"><span>{session.identity.email}</span><button type="button" className="secondary-button" onClick={() => void logout()}>ログアウト</button></div>
+          <div className="teacher-identity"><span>{session.identity.email}</span><button type="button" className="teacher-text-action" onClick={() => void logout()}>ログアウト</button></div>
           <div className="teacher-view-switch" role="group" aria-label="教員ページの表示">
-            <button type="button" className="choice" aria-pressed={view === 'class'} onClick={() => setView('class')}>クラスコンペ</button>
-            <button type="button" className="choice" aria-pressed={view === 'management'} onClick={() => setView('management')}>管理設定</button>
+            <button type="button" aria-pressed={view === 'class'} onClick={() => setView('class')}>クラスコンペ</button>
+            <button type="button" aria-pressed={view === 'management'} onClick={() => setView('management')}>管理設定</button>
           </div>
         </div>
       </header>
@@ -58,8 +58,8 @@ export function TeacherArea({ onOpenRoom }: { onOpenRoom(c: Credential): void })
         {session.isMaster && <Allowlist session={session} />}
         {session.isMaster && <MateSetting session={session} />}
         <AdminCompounds session={session} master={session.isMaster} />
+        <div className="play-actions"><a className="secondary-button link-button" href="#/">ホームへ戻る</a></div>
       </div>
-      <div className="play-actions"><a className="secondary-button" href="#/">ホームへ戻る</a></div>
     </section>
   </main>;
 }
@@ -81,9 +81,12 @@ function CreateClassRoom({ session, onOpenRoom }: { session: TeacherSession; onO
     finally { setBusy(false); }
   };
   return <section className="teacher-create">
-    <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={busy} />
-    {error && <p role="alert" className="error">{error}</p>}
-    <button type="button" className="primary-action" disabled={busy} onClick={() => void create()}>ルームを作成</button>
+    <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={busy} actions={invalid => <>
+      <div className="teacher-setup-actions"><button type="button" className="primary-action settings-create" disabled={busy || invalid} onClick={() => void create()}>{busy ? '作成を確認中…' : 'クラスルームを作る'}</button>
+        <a className="secondary-button link-button" href="#/">ホームへ戻る</a>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+    </>} />
   </section>;
 }
 

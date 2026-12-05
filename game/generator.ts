@@ -109,7 +109,7 @@ export function propertySlotCount(settings: OrgoGameSettings): number {
   const hasCD = settings.directions.some(d => d === 'C' || d === 'D');
   if (!hasCD) return 0;
   if (!hasAB) return settings.questionCount;
-  return settings.questionCount === 5 ? 1 : 2;
+  return settings.questionCount / 5;
 }
 
 function fourPrompt(direction: Direction, target: Compound, choices: Compound[], random: Random) {
@@ -127,7 +127,7 @@ export function generateQuestionSet(settings: OrgoGameSettings, random: Random =
     const pool = fourChoicePool(settings.units, exclusion.excludedIds);
     if (pool.length < settings.questionCount) throw new QuestionPreparationError(PREPARATION_MESSAGE);
     const cdCount = propertySlotCount(settings);
-    const eligibleCD = eligiblePropertyQuestions(pool);
+    const eligibleCD = [...new Map(eligiblePropertyQuestions(pool).map(q => [q.targetId, q])).values()];
     if (eligibleCD.length < cdCount) throw new QuestionPreparationError('性質問題（C/D）の適格な問題が足りません。範囲を広げるか、除外を減らしてください');
     const cdPicks = shuffled(eligibleCD, random).slice(0, cdCount);
     const cdTargets = new Set(cdPicks.map(q => q.targetId));

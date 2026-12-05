@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Credential, Snapshot, Verdict } from './protocol';
 import { RoomConnection } from './socket';
@@ -18,6 +18,7 @@ function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [active]);
@@ -28,7 +29,11 @@ function mmss(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function RoomScreen({ credential, onLeave }: { credential: Credential; onLeave(): void }) {
+type ResultsDestination = '#/' | '#/history';
+
+export function RoomScreen({ credential, onLeave, onLeaveResults }: {
+  credential: Credential; onLeave(): void; onLeaveResults(destination: ResultsDestination): void;
+}) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [status, setStatus] = useState('接続中');
   const [error, setError] = useState('');
@@ -76,7 +81,7 @@ export function RoomScreen({ credential, onLeave }: { credential: Credential; on
 
   const roomState = snapshot?.room.state;
   const now = useNow(roomState === 'RUNNING' || roomState === 'COUNTDOWN');
-  const serverNow = now + offsetRef.current;
+  const serverNow = Math.max(now + offsetRef.current, snapshot?.serverNow ?? 0);
   const connected = status === '接続済み' || status === '送信中';
 
   // Host sound: ticks before start/deadline, long tone at boundaries.
@@ -101,10 +106,20 @@ export function RoomScreen({ credential, onLeave }: { credential: Credential; on
   const classHost = credential.role === 'teacher' && room.kind === 'class';
   const collecting = room.state === 'COLLECTING';
   const countingDown = room.state === 'COUNTDOWN';
+  if (countingDown && !classHost) return <main className="countdown">
+    <p>まもなく開始</p>
+    <strong aria-live="off">{Math.max(1, Math.ceil((untilStart ?? 0) / 1000))}</strong>
+    {error && <p role="alert" className="error countdown-error">{error}</p>}
+  </main>;
+
   const showingPlayer = !classHost && (room.state === 'RUNNING' || collecting && room.settings.gradingMode === 'deferred' && !snapshot.own?.finished);
 
   const guestPlaying = credential.role === 'participant' && (countingDown || room.state === 'RUNNING' || collecting);
   const answering = guestPlaying || (credential.role === 'mate-host' && showingPlayer);
+
+  if (room.state === 'FINISHED') return <main className="page-shell results-page">
+    <Results snapshot={snapshot} isClassTeacher={classHost} onNavigate={onLeaveResults} />
+  </main>;
 
   return <main className={`page-shell room-shell${classHost ? ' class-host-shell' : ''}${answering ? ' answer-room' : ''}`}>
     {!guestPlaying && <header className="room-header">
@@ -114,7 +129,7 @@ export function RoomScreen({ credential, onLeave }: { credential: Credential; on
       </div>
       <div className="room-header-side">
         {(room.state === 'RUNNING' || room.state === 'COUNTDOWN') && <p className="timer" aria-label="残り時間">{room.state === 'COUNTDOWN' ? `開始まで ${Math.max(0, Math.ceil((untilStart ?? 0) / 1000))}` : mmss(remaining ?? 0)}</p>}
-        <p className="conn-status">{status}</p>
+        <p className="conn-status" data-connected={connected || undefined}>{status}</p>
         {isHost && <button type="button" className="secondary-button" onClick={sound.toggle}>ホスト音 {sound.on ? 'ON' : 'OFF'}</button>}
         <button type="button" className="secondary-button" onClick={onLeave}>ホーム</button>
       </div>
@@ -122,7 +137,6 @@ export function RoomScreen({ credential, onLeave }: { credential: Credential; on
     {error && <p role="alert" className="error">{error}</p>}
 
     {room.state === 'WAITING' && <Lobby snapshot={snapshot} isHost={isHost} joinUrl={joinUrl} send={send} connected={connected} />}
-    {countingDown && !classHost && <section className="panel countdown-panel"><p className="countdown-number">{Math.max(1, Math.ceil((untilStart ?? 0) / 1000))}</p><p>まもなく開始！</p></section>}
     {classHost && (countingDown || room.state === 'RUNNING' || collecting) && <HostRace snapshot={snapshot} send={send} connected={connected} untilStart={untilStart ?? 0} />}
     {showingPlayer && <Player snapshot={snapshot} connection={connectionRef.current!} verdictSignal={verdictSignal} connected={connected} serverNow={() => Date.now() + offsetRef.current} />}
     {guestPlaying && room.state === 'RUNNING' && <footer className="play-clock">
@@ -130,7 +144,6 @@ export function RoomScreen({ credential, onLeave }: { credential: Credential; on
       <span>残り時間 <strong>{mmss(remaining ?? 0)}</strong></span>
     </footer>}
     {collecting && !classHost && !showingPlayer && <section className="panel"><h2>集計しています</h2><p>全員の結果をまとめています…</p></section>}
-    {room.state === 'FINISHED' && <Results snapshot={snapshot} isClassTeacher={classHost} />}
     {room.state === 'CANCELLED' && <section className="panel"><h2>このルームは解散しました</h2><button type="button" className="secondary-button" onClick={onLeave}>ホームへ戻る</button></section>}
     {isHost && room.state === 'RUNNING' && credential.role === 'mate-host' && <div className="play-actions"><button type="button" className="danger-button" onClick={() => { if (confirm('競技を終了しますか？')) void send({ type: 'finish' }).catch(() => {}); }}>競技を終了する</button></div>}
   </main>;
@@ -157,12 +170,14 @@ function Lobby({ snapshot, isHost, joinUrl, send, connected }: { snapshot: Snaps
     finally { setBusy(false); }
   };
 
-  if (!isHost) return <section className="panel">
-    <h1>開始を待っています</h1>
-    {snapshot.own && <NicknameEditor nickname={snapshot.own.nickname} disabled={disabled} onSave={async nickname => { await send({ type: 'nickname', nickname }); }} />}
-    <p className="settings-line">{settingsSummary(room.settings)}</p>
-    <ul className="participant-list">{participants.map(p => <li key={p.id}>{p.nickname}</li>)}</ul>
-  </section>;
+  if (!isHost) return <>
+    <section className="panel guest-lobby">
+      <h1>開始を待っています</h1>
+      {snapshot.own && <NicknameEditor nickname={snapshot.own.nickname} disabled={disabled} onSave={async nickname => { await send({ type: 'nickname', nickname }); }} />}
+      <p>{settingsSummary(room.settings)}</p>
+    </section>
+    <ul className="participant-list guest-roster" aria-label="参加者">{participants.map(p => <li key={p.id}>{p.nickname}</li>)}</ul>
+  </>;
 
   return <>
     <div className="lobby-grid host-lobby">
@@ -175,21 +190,22 @@ function Lobby({ snapshot, isHost, joinUrl, send, connected }: { snapshot: Snaps
       <section className="panel host-lobby-roster">
         <h2>参加者 {room.participantCount} / {room.kind === 'mate' ? 4 : 50}人</h2>
         {participants.length === 0 ? <p>参加を待っています</p> : <ul className="participant-list">
-          {participants.map(p => <li key={p.id}><span>{p.nickname}</span>{snapshot.own?.id !== p.id && <button type="button" className="secondary-button small" disabled={disabled} aria-label={`${p.nickname}を削除`} onClick={() => void act(() => send({ type: 'remove', participantId: p.id }))}>削除</button>}</li>)}
+          {participants.map(p => <li key={p.id}><span>{p.nickname}</span>{snapshot.own?.id !== p.id && <button type="button" className="secondary-button remove-action" disabled={disabled} aria-label={`${p.nickname}さんを参加者から除外`} title="参加者から除外" onClick={() => void act(() => send({ type: 'remove', participantId: p.id }))}>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2m3 0-1 13H7L6 7m4 4v6m4-6v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>}</li>)}
         </ul>}
         {snapshot.own && <NicknameEditor nickname={snapshot.own.nickname} disabled={disabled} onSave={async nickname => { await send({ type: 'nickname', nickname }); }} />}
-        {changed && <p className="settings-hint" role="status">設定を反映してから開始してください。</p>}
-        <div className="play-actions">
-          <button type="button" className="primary-action" disabled={disabled || changed || participants.length < (room.kind === 'mate' ? 2 : 1)} onClick={() => { primeAudio(); void act(() => send({ type: 'start' })); }}>5秒後に開始</button>
-          <button type="button" className="danger-button" disabled={disabled} onClick={() => { if (confirm('ルームを解散しますか？')) void act(() => send({ type: 'cancel' })); }}>解散する</button>
-        </div>
       </section>
     </div>
-    <details className="panel host-settings">
-      <summary>競技設定を変更</summary>
-      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={disabled} mate={room.kind === 'mate'} />
-      <button type="button" className="secondary-button" disabled={disabled || !changed} onClick={() => void act(() => send({ type: 'settings', settings }))}>設定を反映</button>
-    </details>
+    <section className="panel host-settings">
+      <h2>競技設定</h2>
+      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={disabled} excludedIds={snapshot.excludedIds} actions={invalid => <div className="play-actions lobby-actions">
+        <button type="button" className="primary-action" disabled={disabled || changed || invalid || participants.length < (room.kind === 'mate' ? 2 : 1)} onClick={() => { primeAudio(); void act(() => send({ type: 'start' })); }}>{busy ? '処理を確認中…' : '問題を準備して開始'}</button>
+        <button type="button" className="secondary-button" disabled={disabled || !changed || invalid} onClick={() => void act(() => send({ type: 'settings', settings }))}>設定を保存</button>
+        <button type="button" className="danger-button" disabled={disabled} onClick={() => { if (confirm('ルームを解散しますか？')) void act(() => send({ type: 'cancel' })); }}>解散する</button>
+        {changed && <p className="settings-hint" role="status">設定を反映してから開始してください。</p>}
+      </div>} />
+    </section>
   </>;
 }
 
@@ -246,7 +262,14 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
   </section>;
 }
 
-function Results({ snapshot, isClassTeacher }: { snapshot: Snapshot; isClassTeacher: boolean }) {
+function Results({ snapshot, isClassTeacher, onNavigate }: {
+  snapshot: Snapshot; isClassTeacher: boolean; onNavigate(destination: ResultsDestination): void;
+}) {
+  const navigate = (event: MouseEvent<HTMLAnchorElement>, destination: ResultsDestination) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onNavigate(destination);
+  };
   const results = snapshot.results;
   const [selected, setSelected] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -254,25 +277,38 @@ function Results({ snapshot, isClassTeacher }: { snapshot: Snapshot; isClassTeac
   const fmt = (cs: number) => `${Math.floor(cs / 6000)}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
   const ranking = results.ranking ?? [];
   const visibleRanking = isClassTeacher && !showAll ? ranking.filter(row => row.rank <= 5) : ranking;
-  return <div className="results-stack">
-    {results.own && <section className="panel own-result">
-      <h2>{results.own.rank}位　{results.own.correctCount}点</h2>
-      <p>タイム {fmt(results.own.elapsedCs)}{results.own.finalSyncUnconfirmed && '（最終同期未確認）'}</p>
-    </section>}
-    <section className="panel">
+  return <div className="panel results-stack">
+    <header>
+      <p className="eyebrow">RESULTS</p>
+      <h1>{snapshot.room.endReason === 'interrupted' ? '中断時の結果' : '最終結果'}</h1>
+      <p className="settings-summary">{settingsSummary(snapshot.room.settings)}</p>
+    </header>
+    <section>
       <h2>{isClassTeacher ? '競技結果' : 'ランキング'}</h2>
       {isClassTeacher && <p>{snapshot.room.endReason === 'interrupted' ? '中断終了' : '競技終了'} · {ranking.length}人</p>}
       <ol id="room-ranking" className="ranking-list">
-        {visibleRanking.map(r => <li key={r.nickname + r.rank} className={`ranking-row ranking-rank-${r.rank}`}><span>{r.rank}位　{r.nickname}</span><span>{r.correctCount}点　{fmt(r.elapsedCs)}{r.finalSyncUnconfirmed && <small>最終同期未確認</small>}</span></li>)}
+        {visibleRanking.map((r, i) => <li key={i} className={`ranking-row ranking-rank-${r.rank}`}><span>{r.rank}位　{r.nickname}</span><span>{r.correctCount}点　{fmt(r.elapsedCs)}{r.finalSyncUnconfirmed && <small>最終同期未確認</small>}</span></li>)}
       </ol>
       {results.averageCorrectCount !== undefined && <p>平均 {results.averageCorrectCount.toFixed(1)}点</p>}
-      {isClassTeacher && ranking.some(r => r.rank > 5) && <button type="button" className="secondary-button" aria-expanded={showAll} aria-controls="room-ranking" onClick={() => setShowAll(current => !current)}>{showAll ? '上位5位まで表示' : '全員の結果を表示'}</button>}
+      {isClassTeacher && ranking.some(r => r.rank > 5) && <button type="button" className="secondary-button" aria-expanded={showAll} aria-controls="room-ranking" onClick={() => setShowAll(current => !current)}>{showAll ? '全成績を閉じる' : '全成績を表示'}</button>}
     </section>
-    {results.questions && <section className="panel"><h2>自分の復習</h2><ReviewList questions={results.questions} /></section>}
-    {isClassTeacher && results.reviews && <section className="panel">
-      <h2>全員の解答</h2>
-      <div className="choice-grid">
-        {(snapshot.participants ?? []).map(p => <button key={p.id} type="button" className="choice" aria-pressed={selected === p.id} onClick={() => setSelected(p.id)}>{p.nickname}</button>)}
+    {results.own && <section className="own-result">
+      <h2>{results.own.rank}位　{results.own.correctCount}点</h2>
+      <p>タイム {fmt(results.own.elapsedCs)}{results.own.finalSyncUnconfirmed && '（最終同期未確認）'}</p>
+    </section>}
+    {results.questions && <section><h2>自分の復習</h2><ReviewList questions={results.questions} /></section>}
+    <nav className="result-navigation" aria-label="結果画面の移動">
+      <a className="secondary-link" href="#/history" onClick={event => navigate(event, '#/history')}>過去の結果</a>
+      <a className="primary-link" href="#/" onClick={event => navigate(event, '#/')}>ホームへ戻る</a>
+    </nav>
+    {isClassTeacher && results.reviews && <section>
+      <h2 id="participant-review-title">個人の解答</h2>
+      <div className="teacher-review-picker">
+        <select id="review-participant" aria-labelledby="participant-review-title" value={selected ?? ''} onChange={event => setSelected(event.target.value)}>
+          <option value="">参加者を選択</option>
+          {(snapshot.participants ?? []).map(p => <option key={p.id} value={p.id}>{p.nickname}</option>)}
+        </select>
+        <span className="teacher-review-chevron" aria-hidden="true" />
       </div>
       {selected && results.reviews[selected] && <ReviewList questions={results.reviews[selected]} />}
     </section>}

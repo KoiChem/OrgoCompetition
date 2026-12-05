@@ -1,12 +1,12 @@
 import { UNIT_NAMES, type OrgoGameSettings } from './types';
 
-export function parseCompetitionSettings(input: unknown): { questionCount: 5 | 10; timeLimitMinutes: number } {
+export function parseCompetitionSettings(input: unknown): { questionCount: OrgoGameSettings['questionCount']; timeLimitMinutes: number } {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     throw new TypeError('競技設定はオブジェクトで指定してください');
   }
   const { questionCount, timeLimitMinutes } = input as Record<string, unknown>;
-  if (questionCount !== 5 && questionCount !== 10) {
-    throw new TypeError('問題数は5問か10問から選んでください');
+  if (questionCount !== 5 && questionCount !== 10 && questionCount !== 15) {
+    throw new TypeError('問題数は5問・10問・15問から選んでください');
   }
   if (typeof timeLimitMinutes !== 'number' || !Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 3 || timeLimitMinutes > 10) {
     throw new TypeError('制限時間は3分から10分の間で選んでください');

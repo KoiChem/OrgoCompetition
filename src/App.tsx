@@ -36,10 +36,20 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const openRoom = useCallback((c: Credential) => setRoom(c), []);
+  const openRoom = useCallback((c: Credential) => {
+    setRoom(c);
+    window.scrollTo(0, 0);
+  }, []);
   const leaveRoom = useCallback(() => setRoom(null), []);
 
-  if (room) return <RoomScreen credential={room} onLeave={leaveRoom} />;
+  const leaveResults = useCallback((destination: '#/' | '#/history') => {
+    if (location.hash !== destination) window.history.pushState(null, '', destination);
+    setHash(destination);
+    setRoom(null);
+    window.scrollTo(0, 0);
+  }, []);
+
+  if (room) return <RoomScreen credential={room} onLeave={leaveRoom} onLeaveResults={leaveResults} />;
   if (hash.startsWith('#/teacher')) return <TeacherArea onOpenRoom={openRoom} />;
   if (hash.startsWith('#/mate/new')) return <MateCreatePage onOpenRoom={openRoom} />;
   if (hash.startsWith('#/history')) return <HistoryPage onOpenRoom={openRoom} />;
@@ -69,7 +79,7 @@ function Home({ onOpenRoom }: { onOpenRoom(c: Credential): void }) {
         <a className="secondary-link" href={mate.enabled === true ? '#/mate/new' : undefined} aria-disabled={mate.enabled !== true}>メイトマッチ</a>
       </nav>
       {mate.error && <p role="alert" className="error">{mate.error}</p>}
-      <nav className="home-nav" aria-label="履歴と関連アプリ">
+      <nav className="home-nav home-utility" aria-label="履歴と関連アプリ">
         <a className="secondary-link" href="#/history">過去の結果</a>
         <a className="secondary-link" href="https://koichem.github.io/OrgoRush/" target="_blank" rel="noopener noreferrer">OrgoRush</a>
       </nav>
@@ -126,7 +136,7 @@ function ActiveRooms({ rooms, onOpenRoom }: { rooms: Credential[]; onOpenRoom(c:
 function JoinPage({ code, role, onOpenRoom }: { code: string; role: 'participant' | 'mate-host'; onOpenRoom(c: Credential): void }) {
   const [existing] = useState(() => readCredential(code, role));
   const [nickname, setNickname] = useState(() => existing?.pending ? existing.nickname ?? '' : savedNickname());
-  const [info, setInfo] = useState<{ room: { state: string; settings: OrgoGameSettings }; participantCount: number; capacity: number } | null>(null);
+  const [info, setInfo] = useState<{ room: { state: string; kind: 'class' | 'mate'; settings: OrgoGameSettings }; participantCount: number; capacity: number } | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const pending = role === 'participant' && existing?.pending ? existing : null;
@@ -157,12 +167,13 @@ function JoinPage({ code, role, onOpenRoom }: { code: string; role: 'participant
     onOpenRoom(credential);
   };
 
-  return <main className="page-shell">
+  return <main className="page-shell join-page">
     <section className="panel">
       <p className="eyebrow">JOIN</p>
       <h1>競技に参加</h1>
       {recovery ? <button type="button" className="primary-action" onClick={() => onOpenRoom(recovery)}>競技に戻る</button> : role === 'mate-host' ? <p role="status">このブラウザに作成者の参加資格がありません。</p> : <>
         {info ? <div className="join-info">
+          <p>{info.room.kind === 'mate' ? 'メイトマッチ' : 'クラスコンペ'}</p>
           <p>{settingsSummary(info.room.settings)}</p>
           <p>参加 {info.participantCount}人 / 定員 {info.capacity}人</p>
         </div> : <p role="status">{error || 'ルーム情報を確認しています…'}</p>}
@@ -170,12 +181,13 @@ function JoinPage({ code, role, onOpenRoom }: { code: string; role: 'participant
         {info && info.room.state !== 'WAITING' && <p role="status">参加受付は終了しました。</p>}
         {info && info.participantCount >= info.capacity && <p role="status">定員に達しました。</p>}
         <p>ニックネームだけを使います。本名や個人情報は入力しないでください。</p>
-        <label>ニックネーム（1〜16文字）<input value={nickname} maxLength={16} autoComplete="nickname" onChange={e => setNickname(e.target.value)} /></label>
+        <label htmlFor="join-nickname">ニックネーム（1〜16文字）</label>
+        <input id="join-nickname" value={nickname} maxLength={16} autoComplete="nickname" onChange={e => setNickname(e.target.value)} />
         {pending && <p role="status">前回の参加要求を確認します。</p>}
-        <button type="button" className="primary-action" disabled={!info || !nickname.trim() || (!pending && !!info && (info.room.state !== 'WAITING' || info.participantCount >= info.capacity))} onClick={join}>{pending ? '参加を再確認' : '参加する'}</button>
+        <button type="button" className="primary-action join-room-submit" disabled={!info || !nickname.trim() || (!pending && !!info && (info.room.state !== 'WAITING' || info.participantCount >= info.capacity))} onClick={join}>{pending ? '参加を再確認' : '参加する'}</button>
         {error && info && <p role="alert" className="error">{error}</p>}
       </>}
-      <p><a className="primary-link" href="#/">ホームへ戻る</a></p>
+      <a className="primary-link join-room-home" href="#/">ホームへ戻る</a>
     </section>
   </main>;
 }
@@ -202,17 +214,17 @@ function MateCreatePage({ onOpenRoom }: { onOpenRoom(c: Credential): void }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'ルームを作成できませんでした'); }
     finally { setBusy(false); }
   };
-  return <main className="page-shell">
+  return <main className="page-shell mate-create-page">
     <section className="panel wide">
       <h1>メイトマッチを作る</h1>
       <p>2〜4人で対戦します。作成者も解答します。</p>
-      <label>あなたのニックネーム（1〜16文字）<input value={name} maxLength={16} onChange={e => setName(e.target.value)} /></label>
-      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={busy} mate />
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="play-actions">
-        <button type="button" className="primary-action" disabled={busy || !name.trim()} onClick={() => void create()}>{busy ? '作成中…' : 'メイトマッチを作成'}</button>
-        <a className="secondary-button link-button" href="#/">ホームへ戻る</a>
-      </div>
+      <label htmlFor="mate-nickname">ニックネーム（1〜16文字）</label>
+      <input id="mate-nickname" value={name} maxLength={16} disabled={busy} onChange={e => setName(e.target.value)} />
+      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={busy} actions={invalid => <>
+        <button type="button" className="primary-action settings-create" disabled={busy || invalid || !name.trim()} onClick={() => void create()}>{busy ? '作成中…' : 'メイトルームを作る'}</button>
+        {error && <p role="alert" className="error">{error}</p>}
+        <a className="secondary-button link-button settings-home" href="#/">ホームへ戻る</a>
+      </>} />
     </section>
   </main>;
 }
@@ -249,7 +261,7 @@ function HistoryPage({ onOpenRoom }: { onOpenRoom(c: Credential): void }) {
       {s && ['WAITING', 'COUNTDOWN', 'RUNNING', 'COLLECTING'].includes(s.room.state) && <button type="button" className="secondary-button" onClick={() => onOpenRoom(c)}>参加中の競技に戻る</button>}
     </>}
   </li>);
-  return <main className="page-shell">
+  return <main className="page-shell history-page">
     <section className="panel wide">
       <h1>過去の結果</h1>
       <p>このブラウザで参加・作成した競技を、閲覧期限内に確認できます。</p>
@@ -261,7 +273,7 @@ function HistoryPage({ onOpenRoom }: { onOpenRoom(c: Credential): void }) {
         <ul className="review-list">{render('teacher')}{render('mate-host')}</ul>
         <button type="button" className="secondary-button" onClick={() => { setLoading(true); setRetry(v => v + 1); }}>再確認する</button>
       </>}
-      <p><a className="primary-link" href="#/">ホームへ戻る</a></p>
+      <p><a className="history-home" href="#/">ホームへ戻る</a></p>
     </section>
   </main>;
 }

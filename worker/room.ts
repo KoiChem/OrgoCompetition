@@ -188,7 +188,10 @@ export class OrgoRoom extends DurableObject<OrgoEnv> {
             this.sql.exec('UPDATE participants SET question_index=MAX(question_index,?),last_seq=?,last_verdict=NULL WHERE id=?', advanced, seq!, person.id); this.sql.exec('UPDATE participants SET last_body=? WHERE id=?', body, person.id); progress = this.viewPerson(this.person(person.id)!, room); return;
           }
           if (message!.type === 'submit') {
-            if (settings.gradingMode === 'deferred') this.gradeDeferred(room, person.id);
+            if (settings.gradingMode === 'immediate') {
+              if (room.state !== 'RUNNING' || Date.now() >= room.deadline_at!) throw new RoomError('not_running', '回答受付は終了しました');
+              if (person.question_index < questions.length - 1) throw new RoomError('invalid_question', '最後の問題まで進んでください');
+            } else this.gradeDeferred(room, person.id);
             const collecting = room.state === 'COLLECTING'; if (collecting && !message!.final && (!Number.isFinite(message!.capturedAtMs) || (message!.capturedAtMs! > room.ended_at! || message!.capturedAtMs! < room.start_at!))) throw new RoomError('not_running', '記録を確認しています');
             this.sql.exec('UPDATE participants SET finished_at=?,finish_reason=?,last_seq=?,last_verdict=NULL WHERE id=?', collecting ? room.ended_at! : Date.now(), collecting && message!.final ? room.end_reason === 'interrupted' ? 'interrupted' : 'timeout' : 'submitted', seq!, person.id);
             this.sql.exec('UPDATE participants SET last_body=? WHERE id=?', body, person.id); progress = this.viewPerson(this.person(person.id)!, room);
@@ -265,10 +268,12 @@ export class OrgoRoom extends DurableObject<OrgoEnv> {
   private review(room: RoomRow, id: string): ReviewQuestion[] {
     const answers = this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=?', id).toArray();
     return (JSON.parse(room.questions) as InternalQuestion[]).map(q => ({
-      id: q.id, ordinal: q.ordinal, prompt: q.prompt, keyComparison: q.answer.keyComparison,
+      id: q.id, ordinal: q.ordinal, prompt: q.prompt, keyComparison: q.answer.keyComparison, correctValues: q.answer.targetIds?.map(id => `${id}=${id}`) ?? (q.answer.targetId ? [q.answer.targetId] : []),
       fields: q.fields.map(f => {
         const a = answers.find(a => a.question_id === q.id && a.field_id === f.id);
-        return { id: f.id, state: a?.state === 'passed' ? 'passed' as const : storedEmpty(a?.value) ? 'unanswered' as const : a?.state === 'pending' ? 'incorrect' as const : a?.state ?? 'unanswered' as const, correctAnswer: q.answer.canonical, lastAnswer: a?.value ? describeAnswerValue(q, JSON.parse(a.value)) : null, attempts: a?.attempts ?? 0 };
+        const lastValue = a?.value && !storedEmpty(a.value) ? JSON.parse(a.value) as string : undefined;
+        const state = a?.state === 'passed' ? 'passed' : !lastValue ? 'unanswered' : a?.state === 'correct' ? 'correct' : 'incorrect';
+        return { id: f.id, state, correctAnswer: q.answer.canonical, lastAnswer: lastValue ? describeAnswerValue(q, lastValue) : null, lastValue, attempts: a?.attempts ?? 0 };
       }),
     }));
   }
@@ -276,17 +281,26 @@ export class OrgoRoom extends DurableObject<OrgoEnv> {
     const room = this.requireRoom(); const settings = JSON.parse(room.settings) as OrgoGameSettings, questions = JSON.parse(room.questions) as InternalQuestion[];
     const maxScore = questions.length ? questions.reduce((n, q) => n + q.maxScore, 0) : validateGameSettings(settings).maxScore;
     const state: Snapshot = { serverNow: Date.now(), room: { kind: room.kind, profileRevision: room.profile_revision, code: room.code, state: room.state === 'RUNNING' && Date.now() < room.start_at! ? 'COUNTDOWN' : room.state as Snapshot['room']['state'], settings, maxScore, participantCount: this.people().length, startAtMs: room.start_at, deadlineAtMs: room.deadline_at, expiresAtMs: room.expires_at, cutoffAtMs: room.ended_at, createdAtMs: room.created_at || room.expires_at - 2 * 60 * 60 * 1000, endReason: room.end_reason } };
+    if (room.state === 'WAITING' && principal.role === 'teacher') state.excludedIds = this.exclusion(room).excludedIds;
     if (principal.role === 'teacher' && room.kind === 'class') {
       state.participants = this.people().map(p => this.viewPerson(p, room)); if (room.state === 'FINISHED') { const ranking = this.rankings(room); state.results = { ranking, reviews: Object.fromEntries(this.people().map(p => [p.id, this.review(room, p.id)])), averageCorrectCount: ranking.reduce((sum, p) => sum + p.correctCount, 0) / Math.max(1, ranking.length) }; }
     } else {
-      const person = this.person(principal.id!)!; if (person.removed) throw new RoomError('participant_removed', 'ホストがロビーからあなたのエントリーを削除しました'); state.own = this.viewPerson(person, room); if (person.last_body) state.lastOperation = { seq: person.last_seq, body: person.last_body }; state.drafts = Object.fromEntries(this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=?', person.id).toArray().filter(a => a.value).map(a => [`${a.question_id}:${a.field_id}`, JSON.parse(a.value!)])); state.participants = this.people().map(p => this.viewPerson(p, room));
+      const person = this.person(principal.id!)!; if (person.removed) throw new RoomError('participant_removed', 'ホストがロビーからあなたのエントリーを削除しました'); state.own = this.viewPerson(person, room); if (person.last_body) state.lastOperation = { seq: person.last_seq, body: person.last_body }; state.drafts = Object.fromEntries(this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=?', person.id).toArray().filter(a => a.value).map(a => [`${a.question_id}:${a.field_id}`, JSON.parse(a.value!)])); if (room.kind === 'mate' || room.state === 'WAITING') state.participants = this.people().map(p => this.viewPerson(p, room));
       if (settings.gradingMode === 'deferred' && ['RUNNING', 'COLLECTING'].includes(room.state) && person.finished_at === null) state.deferred = { questions: questions.map(q => toPublic(q)), drafts: Object.fromEntries(this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=?', person.id).toArray().filter(a => a.value).map(a => [`${a.question_id}:${a.field_id}`, JSON.parse(a.value!)])) };
       if (includeReview && room.state === 'RUNNING' && settings.gradingMode !== 'deferred') {
         const answers = this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=?', person.id).toArray();
-        state.review = { questions: questions.map(q => toPublic(q, answers.filter(a => a.question_id === q.id && a.state !== 'pending').map(a => a.field_id))), frontier: person.question_index, fields: Object.fromEntries(answers.map(a => [`${a.question_id}:${a.field_id}`, a.state === 'pending' ? (questions.find(q => q.id === a.question_id)!.ordinal < person.question_index ? 'passedRetry' : 'retry') : a.state])) };
+        state.review = { questions: questions.slice(0, person.question_index + 1).map(q => toPublic(q, answers.filter(a => a.question_id === q.id && a.state !== 'pending').map(a => a.field_id))), frontier: person.question_index, fields: Object.fromEntries(answers.map(a => [`${a.question_id}:${a.field_id}`, a.state === 'pending' ? (questions.find(q => q.id === a.question_id)!.ordinal < person.question_index ? 'passedRetry' : 'retry') : a.state])) };
       }
       if (settings.gradingMode !== 'deferred' && room.state === 'RUNNING' && person.finished_at === null && person.question_index < questions.length) { const q = questions[person.question_index]; const answers = this.sql.exec<AnswerRow>('SELECT * FROM answers WHERE participant_id=? AND question_id=?', person.id, q.id).toArray(); state.question = { ...toPublic(q, answers.filter(a => a.state !== 'pending').map(a => a.field_id)), progress: { resolvedFieldIds: answers.filter(a => a.state !== 'pending').map(a => a.field_id), fieldStates: Object.fromEntries(answers.map(a => [a.field_id, a.state])) } }; }
-      if (room.state === 'FINISHED') state.results = { ranking: topRankingRows(this.rankings(room), 3).map(({ rank, nickname, correctCount, elapsedCs, finishReason, finalSyncUnconfirmed }) => ({ rank, nickname, correctCount, elapsedCs, finishReason, finalSyncUnconfirmed })), own: this.rankings(room).find(p => p.id === person.id), questions: this.review(room, person.id) };
+      if (room.state === 'FINISHED') {
+        const ranking = this.rankings(room);
+        const visible = room.kind === 'mate' ? ranking : topRankingRows(ranking, 3);
+        state.results = {
+          ranking: visible.map(({ rank, nickname, correctCount, elapsedCs, finishReason, finalSyncUnconfirmed }) => ({ rank, nickname, correctCount, elapsedCs, finishReason, finalSyncUnconfirmed })),
+          own: ranking.find(p => p.id === person.id),
+          questions: this.review(room, person.id),
+        };
+      }
     }
     return state;
   }
