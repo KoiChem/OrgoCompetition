@@ -62,12 +62,6 @@ export function CompetitionSettingsForm({ value, onChange, disabled, excludedIds
   const pairCounts = (mode: 'onePair' | 'twoPair') => eligiblePairBoards(mode, value.pairCategories, excluded ?? []).length;
   return <div className="settings-form">
     <div className="settings-group">
-      <Choice legend="問題数" values={[5, 10, 15] as const} unavailable={unavailable ? 15 : undefined} describedBy={unavailable ? reasonId : undefined} value={value.questionCount} label={n => `${n}問`} onChange={n => update('questionCount', n)} disabled={disabled} />
-      <Choice legend="制限時間" values={[3, 4, 5, 6, 7, 8, 9, 10] as const} value={value.timeLimitMinutes} label={n => `${n}分`} onChange={n => update('timeLimitMinutes', n)} disabled={disabled} />
-      <Choice className="common-grading" legend="判定方式" values={['immediate', 'deferred'] as const} value={value.gradingMode} label={m => m === 'immediate' ? '問題毎判定' : 'まとめて判定'} onChange={m => update('gradingMode', m)} disabled={disabled} />
-      <p className="settings-hint">{value.gradingMode === 'deferred' ? '最後に提出して採点します' : '答えるたびに正誤がわかります'}</p>
-    </div>
-    <div className="settings-group">
       <Choice legend="モード" values={['four', 'onePair', 'twoPair'] as const} value={value.mode} label={m => MODE_LABELS[m]} onChange={m => update('mode', m)} disabled={disabled} />
       {value.mode === 'four' ? <>
         <MultiChoice legend="出題範囲" values={UNITS.map(u => u.name)} selected={value.units} label={n => n} note={n => `${fourChoicePool([n], excluded ?? []).length}件`} onChange={next => update('units', next)} disabled={disabled} />
@@ -77,6 +71,12 @@ export function CompetitionSettingsForm({ value, onChange, disabled, excludedIds
         <MultiChoice legend="出題範囲" values={['aliphatic', 'aromatic'] as const} selected={value.pairCategories} label={c => c === 'aliphatic' ? '脂肪族' : '芳香族'} onChange={next => update('pairCategories', next as PairCategory[])} disabled={disabled} />
         <p className="settings-hint">作成可能な盤面：{pairCounts(value.mode)}題</p>
       </>}
+    </div>
+    <div className="settings-group">
+      <Choice legend="問題数" values={[5, 10, 15] as const} unavailable={unavailable ? 15 : undefined} describedBy={unavailable ? reasonId : undefined} value={value.questionCount} label={n => `${n}問`} onChange={n => update('questionCount', n)} disabled={disabled} />
+      <Choice legend="制限時間" values={[3, 4, 5, 6, 7, 8, 9, 10] as const} value={value.timeLimitMinutes} label={n => `${n}分`} onChange={n => update('timeLimitMinutes', n)} disabled={disabled} />
+      <Choice className="common-grading" legend="判定方式" values={['immediate', 'deferred'] as const} value={value.gradingMode} label={m => m === 'immediate' ? '問題毎判定' : 'まとめて判定'} onChange={m => update('gradingMode', m)} disabled={disabled} />
+      <p className="settings-hint">{value.gradingMode === 'deferred' ? '最後に提出して採点します' : '答えるたびに正誤がわかります'}</p>
     </div>
     {unavailable && <p id={reasonId} className="settings-hint settings-availability" role="status">{unavailable}</p>}
     <p className="settings-summary" aria-live="polite">{settingsSummary(value)}</p>

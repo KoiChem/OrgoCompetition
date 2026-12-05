@@ -375,7 +375,7 @@ input[type="text"], input[type="email"], input[type="search"], input:not([type])
   .teacher-setup-actions { gap: 12px; margin: 0; }
   .teacher-setup-actions .primary-action { flex: 1; width: auto; }
   .teacher-setup-actions .secondary-button { min-height: 52px; }
-  .settings-form > .settings-summary, .settings-form > .teacher-setup-actions, .settings-form > .settings-availability { grid-column: 1 / -1; }
+  .settings-form > .settings-group, .settings-form > .settings-summary, .settings-form > .teacher-setup-actions, .settings-form > .settings-availability { grid-column: 1 / -1; }
 }
 .history-page .review-list { margin-block: 1em; gap: 12px; }
 .history-page .secondary-button { margin-top: 14px; padding-inline: 18px; border-width: 1px; }
