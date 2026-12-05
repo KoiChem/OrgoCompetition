@@ -507,7 +507,6 @@ input[type="text"], input[type="email"], input[type="search"], input:not([type])
   .play-question .pair-confirm { min-height: 44px; }
   .play-question .prompt-area { display: flex; align-items: center; justify-content: center; gap: 12px; }
   .play-question .structure-img.big { height: min(21dvh, 100px); width: auto; max-width: 40%; margin: 0; }
-  .answer-room > .room-header .eyebrow, .answer-room > .room-header .settings-line { display: none; }
   .answer-room > .room-header button { min-height: 34px; padding-block: 3px; }
 }
 

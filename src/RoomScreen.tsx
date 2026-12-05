@@ -123,10 +123,10 @@ export function RoomScreen({ credential, onLeave, onLeaveResults }: {
 
   return <main className={`page-shell room-shell${classHost ? ' class-host-shell' : ''}${answering ? ' answer-room' : ''}`}>
     {!guestPlaying && <header className="room-header">
-      <div>
+      {!(credential.role === 'mate-host' && (room.state === 'RUNNING' || collecting)) && <div>
         <p className="eyebrow">{room.kind === 'mate' ? 'メイトマッチ' : 'クラスコンペ'}　コード {room.code}</p>
         <p className="settings-line">{settingsSummary(room.settings)}</p>
-      </div>
+      </div>}
       <div className="room-header-side">
         {(room.state === 'RUNNING' || room.state === 'COUNTDOWN') && <p className="timer" aria-label="残り時間">{room.state === 'COUNTDOWN' ? `開始まで ${Math.max(0, Math.ceil((untilStart ?? 0) / 1000))}` : mmss(remaining ?? 0)}</p>}
         <p className="conn-status" data-connected={connected || undefined}>{status}</p>
