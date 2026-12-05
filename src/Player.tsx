@@ -391,9 +391,7 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
     if (!emptyField || !structure || !name || !canEditNow()) return;
     setValue(emptyField.id, `${structure}=${name}`);
     setSel({ structure: null, name: null });
-    if (question.fields.every(f => selectionsRef.current[`${question.id}:${f.id}`])) {
-      if (reviewReturn) setReviewing(true); else nextQuestion();
-    }
+    if (!twoPairs) confirmQuestion();
   };
   const pickPair = (side: 'structure' | 'name', id: string) => {
     if (!canEditNow()) return;
@@ -403,6 +401,10 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
   };
   const lastQuestion = index >= questions.length - 1;
   const nextQuestion = () => lastQuestion ? setReviewing(true) : goto(index + 1);
+  const confirmQuestion = () => {
+    if (!canEditNow() || !question.fields.every(f => selectionsRef.current[`${question.id}:${f.id}`])) return;
+    if (reviewReturn) setReviewing(true); else nextQuestion();
+  };
   const answered = questions.filter(q => q.fields.every(f => selections[`${q.id}:${f.id}`])).length;
   const error = syncError && <p role="alert" className="error">{syncError}</p>;
 
@@ -441,7 +443,9 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
           setValue(fieldId, '');
           setSel({ structure: null, name: null });
         }}
-        action={twoPairs ? null : <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !emptyField || !sel.structure || !sel.name} onClick={() => assignPair(sel.structure, sel.name)}>確定</button>} />
+        action={twoPairs
+          ? <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !!emptyField} onClick={confirmQuestion}>確定</button>
+          : <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !emptyField || !sel.structure || !sel.name} onClick={() => assignPair(sel.structure, sel.name)}>確定</button>} />
     </>}
     <div className="play-actions pager">
       <button type="button" className="secondary-button" disabled={!canEdit || index === 0} onClick={() => goto(index - 1)}>前の問題</button>
