@@ -31,8 +31,8 @@ function MultiChoice<T extends string>({ legend, values, selected, label, onChan
   return <fieldset disabled={disabled}><legend>{legend}</legend><div className="choice-grid">{values.map(item => <button key={item} className="choice" type="button" aria-pressed={selected.includes(item)} onClick={() => toggle(item)}>{label(item)}{note && <span className="choice-note">{note(item)}</span>}</button>)}</div></fieldset>;
 }
 
-type Props = { value: OrgoGameSettings; onChange(value: OrgoGameSettings): void; disabled?: boolean; excludedIds?: string[]; actions?: (invalid: boolean) => ReactNode };
-export function CompetitionSettingsForm({ value, onChange, disabled, excludedIds, actions }: Props) {
+type Props = { value: OrgoGameSettings; onChange(value: OrgoGameSettings): void; disabled?: boolean; excludedIds?: string[]; hideSummary?: boolean; actions?: (invalid: boolean) => ReactNode };
+export function CompetitionSettingsForm({ value, onChange, disabled, excludedIds, hideSummary, actions }: Props) {
   const [loadedExcluded, setExcluded] = useState<string[] | null>(null);
   useEffect(() => {
     if (excludedIds) return;
@@ -79,7 +79,7 @@ export function CompetitionSettingsForm({ value, onChange, disabled, excludedIds
       <p className="settings-hint">{value.gradingMode === 'deferred' ? '最後に提出して採点します' : '答えるたびに正誤がわかります'}</p>
     </div>
     {unavailable && <p id={reasonId} className="settings-hint settings-availability" role="status">{unavailable}</p>}
-    <p className="settings-summary" aria-live="polite">{settingsSummary(value)}</p>
+    {!hideSummary && <p className="settings-summary" aria-live="polite">{settingsSummary(value)}</p>}
     {actions?.(value.questionCount === 15 && Boolean(unavailable))}
   </div>;
 }

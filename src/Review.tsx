@@ -5,14 +5,15 @@ function Structure({ path, label }: { path?: string; label: string }) {
   return path ? <img className="structure-img small" src={`/${path}`} alt={label} /> : null;
 }
 
-export function ReviewPrompt({ prompt }: { prompt: QuestionPrompt }) {
+export function ReviewPrompt({ prompt, correctChoice }: { prompt: QuestionPrompt; correctChoice?: string }) {
   if (prompt.kind === 'four') return <div className="review-prompt">
     {prompt.targetName && <p className="prompt-name">{prompt.targetName}</p>}
     <Structure path={prompt.targetStructure} label="問題の構造式" />
     {prompt.properties && <p className="prompt-properties">{prompt.properties}</p>}
     <ol className="review-options" aria-label="問題の選択肢">
-      {prompt.choices.map((choice, i) => <li key={choice.id}>
+      {prompt.choices.map((choice, i) => <li key={choice.id} className={choice.id === correctChoice ? 'correct-choice' : undefined}>
         {choice.name ?? <Structure path={choice.structure} label={`選択肢 ${i + 1} の構造式`} />}
+        {choice.id === correctChoice && <span>○ 正答</span>}
       </li>)}
     </ol>
   </div>;
@@ -38,7 +39,7 @@ function answerContent(prompt: QuestionPrompt, value?: string) {
   }
 }
 
-function Answer({ content, label }: { content: NonNullable<ReturnType<typeof answerContent>>; label: string }) {
+function Answer({ content, label }: { content: { path?: string; name?: string }; label: string }) {
   return <span className="pair-answer">
     <Structure path={content.path} label={label} />
     {content.name && <span>{content.name}</span>}
@@ -61,11 +62,17 @@ export function AnswerPreview({ prompt, value, slot, state }: { prompt: Question
 const STATE_LABEL = { correct: '○ 正解', incorrect: '× 不正解', passed: 'パス', unanswered: '未回答' } as const;
 
 export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
-  return <ol className="review-list">{questions.map(q => <li key={q.id} className="review-item">
+  return <ol className="review-list">{questions.map(q => {
+    const earned = new Set(q.fields.filter(f => f.state === 'correct').map(f => f.lastValue));
+    const remaining = q.correctValues?.filter(value => !earned.has(value)) ?? [];
+    return <li key={q.id} className="review-item">
     <h3>{q.ordinal + 1}問目</h3>
-    <ReviewPrompt prompt={q.prompt} />
+    <ReviewPrompt prompt={q.prompt} correctChoice={q.prompt.kind === 'four' ? q.correctValues?.[0] : undefined} />
     {q.fields.map((f, index) => {
-      const content = answerContent(q.prompt, f.lastValue);
+      const full = answerContent(q.prompt, f.lastValue);
+      const content = full && q.prompt.kind === 'four'
+        ? q.prompt.direction === 'A' || q.prompt.direction === 'D' ? { path: full.path } : { name: full.name }
+        : full;
       return <div key={f.id} className={`review-field state-${f.state}`}>
         <span className="review-state">{STATE_LABEL[f.state]}</span>
         {f.state !== 'unanswered' && <span>{q.fields.length > 1 ? `回答 ${index + 1}` : '回答'}</span>}
@@ -73,11 +80,12 @@ export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
         {f.attempts > 1 && <span>{f.attempts}回挑戦</span>}
       </div>;
     })}
-    <div className="review-field"><span>正答</span>
-      {q.correctValues?.length ? q.correctValues.map(value => {
+    {q.prompt.kind === 'pair' && remaining.length > 0 && <div className="review-field"><span>正答</span>
+      {remaining.map(value => {
         const content = answerContent(q.prompt, value);
         return content && <Answer key={value} content={content} label="正答の構造式" />;
-      }) : q.fields[0]?.correctAnswer}
-    </div>
-  </li>)}</ol>;
+      })}
+    </div>}
+  </li>;
+  })}</ol>;
 }

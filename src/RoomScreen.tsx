@@ -175,8 +175,14 @@ function Lobby({ snapshot, isHost, joinUrl, send, connected }: { snapshot: Snaps
       <h1>開始を待っています</h1>
       {snapshot.own && <NicknameEditor nickname={snapshot.own.nickname} disabled={disabled} onSave={async nickname => { await send({ type: 'nickname', nickname }); }} />}
       <p>{settingsSummary(room.settings)}</p>
+      <section className="guest-participants">
+        <h2>参加者 {room.participantCount}人</h2>
+        <ul className="participant-list guest-roster">
+          {[...participants.filter(p => p.id === snapshot.own?.id), ...participants.filter(p => p.id !== snapshot.own?.id)].map(p => <li key={p.id}>{p.nickname}{p.id === snapshot.own?.id && '（自分）'}</li>)}
+        </ul>
+      </section>
     </section>
-    <ul className="participant-list guest-roster" aria-label="参加者">{participants.map(p => <li key={p.id}>{p.nickname}</li>)}</ul>
+
   </>;
 
   return <>
@@ -195,15 +201,18 @@ function Lobby({ snapshot, isHost, joinUrl, send, connected }: { snapshot: Snaps
           </button>}</li>)}
         </ul>}
         {snapshot.own && <NicknameEditor nickname={snapshot.own.nickname} disabled={disabled} onSave={async nickname => { await send({ type: 'nickname', nickname }); }} />}
+        <p className="settings-summary">{settingsSummary(room.settings)}</p>
+        <div className="play-actions">
+        <button type="button" className="primary-action" disabled={disabled || changed || participants.length < (room.kind === 'mate' ? 2 : 1)} onClick={() => { primeAudio(); void act(() => send({ type: 'start' })); }}>{busy ? '処理を確認中…' : '問題を準備して開始'}</button>
+        </div>
+        {changed && <p className="settings-hint" role="status">設定を保存すると開始できます。</p>}
       </section>
     </div>
     <section className="panel host-settings">
       <h2>競技設定</h2>
-      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={disabled} excludedIds={snapshot.excludedIds} actions={invalid => <div className="play-actions lobby-actions">
-        <button type="button" className="primary-action" disabled={disabled || changed || invalid || participants.length < (room.kind === 'mate' ? 2 : 1)} onClick={() => { primeAudio(); void act(() => send({ type: 'start' })); }}>{busy ? '処理を確認中…' : '問題を準備して開始'}</button>
+      <CompetitionSettingsForm value={settings} onChange={setSettings} disabled={disabled} excludedIds={snapshot.excludedIds} hideSummary actions={invalid => <div className="play-actions lobby-actions">
         <button type="button" className="secondary-button" disabled={disabled || !changed || invalid} onClick={() => void act(() => send({ type: 'settings', settings }))}>設定を保存</button>
         <button type="button" className="danger-button" disabled={disabled} onClick={() => { if (confirm('ルームを解散しますか？')) void act(() => send({ type: 'cancel' })); }}>解散する</button>
-        {changed && <p className="settings-hint" role="status">設定を反映してから開始してください。</p>}
       </div>} />
     </section>
   </>;

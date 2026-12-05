@@ -234,6 +234,7 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [reviewReturn, setReviewReturn] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [sel, setSel] = useState<{ structure: string | null; name: string | null }>({ structure: null, name: null });
@@ -379,7 +380,7 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
   const goto = (next: number) => {
     if (!canEditNow()) return;
     const clamped = Math.max(0, Math.min(questions.length - 1, next));
-    setIndex(clamped); setSel({ structure: null, name: null });
+    setReviewReturn(false); setIndex(clamped); setSel({ structure: null, name: null });
     maxVisitedRef.current = Math.max(maxVisitedRef.current, clamped);
   };
 
@@ -390,6 +391,9 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
     if (!emptyField || !structure || !name || !canEditNow()) return;
     setValue(emptyField.id, `${structure}=${name}`);
     setSel({ structure: null, name: null });
+    if (question.fields.every(f => selectionsRef.current[`${question.id}:${f.id}`])) {
+      if (reviewReturn) setReviewing(true); else nextQuestion();
+    }
   };
   const pickPair = (side: 'structure' | 'name', id: string) => {
     if (!canEditNow()) return;
@@ -409,11 +413,11 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
       <h3>{i + 1}問目</h3>
       <ReviewPrompt prompt={q.prompt} />
       {q.fields.map((f, i) => <p key={f.id}><AnswerPreview prompt={q.prompt} slot={q.fields.length > 1 ? i + 1 : undefined} value={selections[`${q.id}:${f.id}`]} /></p>)}
-      <button type="button" className="secondary-button" aria-label={`${i + 1}問目 この問題へ`} disabled={!canEdit} onClick={() => { goto(i); setReviewing(false); }}>この問題へ</button>
+      <button type="button" className="secondary-button" aria-label={`${i + 1}問目 この問題へ`} disabled={!canEdit} onClick={() => { goto(i); setReviewReturn(true); setReviewing(false); }}>この問題へ</button>
     </li>)}</ol>
     {error}
     <div className="play-actions">
-      <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => setReviewing(false)}>解答に戻る</button>
+      <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => { setReviewReturn(false); setReviewing(false); }}>解答に戻る</button>
       <button type="button" className="primary-action review-submit" disabled={!connected || !canEdit} onClick={() => void submit(false)}>{busy ? '送信中…' : '提出する'}</button>
     </div>
   </section>;
@@ -437,13 +441,11 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
           setValue(fieldId, '');
           setSel({ structure: null, name: null });
         }}
-        action={twoPairs
-          ? <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !!emptyField} onClick={nextQuestion}>{lastQuestion ? '解答確認' : '次へ'}</button>
-          : <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !emptyField || !sel.structure || !sel.name} onClick={() => assignPair(sel.structure, sel.name)}>確定</button>} />
+        action={twoPairs ? null : <button type="button" className="primary-action pair-confirm" disabled={!canEdit || !emptyField || !sel.structure || !sel.name} onClick={() => assignPair(sel.structure, sel.name)}>確定</button>} />
     </>}
     <div className="play-actions pager">
       <button type="button" className="secondary-button" disabled={!canEdit || index === 0} onClick={() => goto(index - 1)}>前の問題</button>
-      {!twoPairs && <button type="button" className="secondary-button" disabled={!canEdit || lastQuestion} onClick={nextQuestion}>次の問題</button>}
+      <button type="button" className="secondary-button" disabled={!canEdit || lastQuestion} onClick={nextQuestion}>次の問題</button>
       <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => setReviewing(true)}>全解答確認</button>
     </div>
     <div className="question-dots">
