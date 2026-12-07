@@ -248,10 +248,12 @@ main.home-shell { min-height: 100dvh; display: grid; place-items: center; paddin
   overflow-y: auto;
 }
 .ranked-race-list .race-lane {
+  /* Give the percentage-height track a definite row height on iPadOS 17. */
+  flex: none;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   align-items: center;
-  min-height: 58px;
+  height: 58px;
   border-bottom: 1px solid var(--line);
 }
 .ranked-race-list .race-label {
@@ -283,7 +285,7 @@ main.home-shell { min-height: 100dvh; display: grid; place-items: center; paddin
 .ranking-list li > span { min-width: 0; overflow-wrap: anywhere; }
 .ranking-list li > span:last-child { text-align: right; }
 @media (max-width: 700px) {
-  .ranked-race-list .race-lane { grid-template-columns: 160px minmax(0, 1fr); }
+  .ranked-race-list .race-lane { height: 64px; grid-template-columns: 160px minmax(0, 1fr); }
   .ranked-race-list .race-label { grid-template-columns: 41px minmax(0, 1fr); }
   .race-label > small { font-size: 10px; }
 }
