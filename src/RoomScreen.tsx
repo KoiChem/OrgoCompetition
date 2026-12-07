@@ -1,6 +1,6 @@
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import type { Credential, Snapshot, Verdict } from './protocol';
+import type { Credential, Participant, Snapshot, Verdict } from './protocol';
 import { RoomConnection } from './socket';
 import { saveCredential } from './credentials';
 import { Player } from './Player';
@@ -11,6 +11,7 @@ import type { OrgoGameSettings } from '../game/types';
 import { CollectingParade } from './CollectingParade';
 import { HostRunner } from './HostRunner';
 import { colorForRunner } from './host-race-colors';
+import { raceRows, raceScale } from './host-race-model';
 import './host-runner.css';
 import { HostSoundGate, playBoundary, playTick, primeAudio, useHostSoundToggle } from './host-sound';
 
@@ -241,7 +242,8 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
     try { await send({ type: 'finish' }); } catch { /* error shown by room */ }
     finally { setBusy(false); }
   };
-  const rows = <ul className="race-list">
+  const ranked = state === 'RUNNING';
+  const rows = ranked ? <RankedRaceList key={snapshot.room.code} participants={participants} roomCode={snapshot.room.code} maxScore={maxScore} deferred={deferred} unit={unit} /> : <ul className="race-list">
     {participants.map(p => {
       const value = deferred ? p.answeredCount : p.correctCount;
       return <li key={p.id} className="race-row">
@@ -256,11 +258,12 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
     })}
   </ul>;
 
-  return <section className={`panel host-progress host-race${light ? ' is-light' : ''}${collecting ? ' host-collecting' : ''}`}>
+  return <section className={`panel host-progress host-race${ranked ? ' host-ranked-race' : ''}${light ? ' is-light' : ''}${collecting ? ' host-collecting' : ''}`}>
     {collecting && <CollectingParade roomId={snapshot.room.code} participants={participants} light={light} />}
     <div className="host-progress-heading">
       {!collecting && <h1>{countingDown ? 'まもなく開始' : '進行状況'}</h1>}
       {countingDown && <p className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</p>}
+      {ranked && <p className="race-order-note">{deferred ? '解答進捗順（成績順位ではありません）' : '暫定順位'}</p>}
       <p>{deferred ? '提出済み' : '完了'} {participants.filter(p => p.finished).length} / {participants.length}人</p>
     </div>
     {collecting ? <details><summary>参加者の進捗を表示</summary>{rows}</details> : rows}
@@ -269,6 +272,40 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
       {state === 'RUNNING' && <button type="button" className="danger-button" disabled={!connected || busy} onClick={() => void end()}>中断して終了</button>}
     </div>}
   </section>;
+}
+
+function RankedRaceList({ participants, roomCode, maxScore, deferred, unit }: {
+  participants: Participant[]; roomCode: string; maxScore: number; deferred: boolean; unit: string;
+}) {
+  const previousIds = useRef<string[]>([]);
+  const rows = useMemo(() => raceRows(participants, deferred, previousIds.current), [participants, deferred]);
+  useLayoutEffect(() => {
+    previousIds.current = rows.map(({ participant }) => participant.id);
+  }, [rows]);
+
+  return <ul className="race-list ranked-race-list" tabIndex={0} aria-label="参加者の進捗一覧">
+    {rows.map(({ participant, value, rank }) => {
+      const scale = raceScale(rank);
+      const progress = maxScore > 0 ? Math.min(1, Math.max(0, value / maxScore)) : 0;
+      return <li key={participant.id} className="race-lane">
+        <div className="race-label" style={{ fontSize: Math.max(18, 24 * scale) }}>
+          <strong>{rank}位</strong>
+          <span className="race-label-name" title={participant.nickname}>{participant.nickname}</span>
+          <small>{deferred && '進捗 '}{value} / {maxScore}{unit}{participant.finished && <span className="race-finish-status">・{deferred ? '提出済み' : '完了'}</span>}</small>
+        </div>
+        <div className="race-track" aria-hidden="true">
+          <div className="race-start" />
+          <div className="race-goal" />
+          <div className="race-position" style={{ left: `${progress * 100}%` }}>
+            <div className="race-size" style={{ scale }}>
+              <HostRunner id={participant.id} color={colorForRunner(roomCode, participant.joinedOrder)}
+                goal={!deferred && maxScore > 0 && value >= maxScore} stopped={false} rest={deferred && participant.finished} />
+            </div>
+          </div>
+        </div>
+      </li>;
+    })}
+  </ul>;
 }
 
 function Results({ snapshot, isClassTeacher, onNavigate }: {

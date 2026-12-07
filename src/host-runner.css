@@ -49,9 +49,23 @@
 .race-marker .race-runner { width: 40px; height: 48px; }
 .race-marker .race-runner.is-resting { width: 44px; height: 40px; margin: 0; }
 .host-race .race-row { min-height: 58px; }
-.host-race.is-light .race-marker { transition: none; }
+.ranked-race-list .race-position {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: left .6s ease;
+}
+.ranked-race-list .race-size {
+  width: 48px;
+  height: 68px;
+  line-height: 0;
+  transform-origin: center bottom;
+  transition: scale .3s ease;
+}
+.host-race.is-light :is(.race-marker, .race-position, .race-size) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .host-race .race-marker { transition: none; }
+  .host-race :is(.race-marker, .race-position, .race-size) { transition: none; }
   .host-race .race-runner, .host-race .race-runner * { animation: none; }
   .host-race .runner-sweat { display: none; }
 }

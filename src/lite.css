@@ -239,10 +239,54 @@ main.home-shell { min-height: 100dvh; display: grid; place-items: center; paddin
 .race-name { overflow-wrap: anywhere; }
 .race-score { text-align: right; }
 .race-score small, .ranking-list small { display: block; }
+.panel.host-ranked-race { padding-inline: clamp(12px, 1.6vw, 16px); }
+.host-progress-heading > .race-order-note { margin-bottom: 4px; font-weight: 700; }
+.ranked-race-list {
+  gap: 0;
+  padding-block: 8px;
+  max-height: clamp(190px, calc(100dvh - 300px), 654px);
+  overflow-y: auto;
+}
+.ranked-race-list .race-lane {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  min-height: 58px;
+  border-bottom: 1px solid var(--line);
+}
+.ranked-race-list .race-label {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 5px;
+  padding-right: 8px;
+  line-height: 1.1;
+}
+.race-label > strong { grid-row: span 2; font-size: .9em; font-variant-numeric: tabular-nums; }
+.race-label-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.race-label > small { font-size: 12px; font-weight: 700; color: var(--ink-sub); }
+.race-finish-status { display: inline-block; }
+.ranked-race-list .race-track { height: 100%; margin: 0 31px 0 24px; }
+.ranked-race-list .race-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--line);
+}
+.race-start, .race-goal { position: absolute; top: 11%; bottom: 11%; width: 2px; }
+.race-start { left: 0; background: var(--line); }
+.race-goal { right: 0; background: repeating-linear-gradient(to bottom, var(--ink-sub) 0 5px, transparent 5px 9px); }
 .host-collecting { min-height: 240px; align-content: center; }
 .host-collecting > details { margin-inline: auto; max-width: 660px; }
 .ranking-list li > span { min-width: 0; overflow-wrap: anywhere; }
 .ranking-list li > span:last-child { text-align: right; }
+@media (max-width: 700px) {
+  .ranked-race-list .race-lane { grid-template-columns: 160px minmax(0, 1fr); }
+  .ranked-race-list .race-label { grid-template-columns: 41px minmax(0, 1fr); }
+  .race-label > small { font-size: 10px; }
+}
 @media (max-width: 420px) {
   .class-host-shell .room-code { letter-spacing: .12em; }
   .host-progress .race-row { grid-template-columns: minmax(0, 1fr) minmax(54px, 1fr) minmax(62px, .9fr); }
