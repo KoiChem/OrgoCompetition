@@ -242,17 +242,13 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
     try { await send({ type: 'finish' }); } catch { /* error shown by room */ }
     finally { setBusy(false); }
   };
-  const ranked = state === 'RUNNING';
-  const rows = ranked ? <RankedRaceList key={snapshot.room.code} participants={participants} roomCode={snapshot.room.code} maxScore={maxScore} deferred={deferred} unit={unit} /> : <ul className="race-list">
+  const ranked = countingDown || state === 'RUNNING';
+  const rows = ranked ? <RankedRaceList key={snapshot.room.code} participants={participants} roomCode={snapshot.room.code} maxScore={maxScore} deferred={deferred} unit={unit} waiting={countingDown} /> : <ul className="race-list">
     {participants.map(p => {
       const value = deferred ? p.answeredCount : p.correctCount;
       return <li key={p.id} className="race-row">
         <span className="race-name">{p.nickname}</span>
-        <div className="race-track" aria-hidden="true">
-          {!collecting && <span className="race-marker" style={{ left: `${Math.min(100, value * 100 / maxScore)}%` }}>
-            <HostRunner id={p.id} color={colorForRunner(snapshot.room.code, p.joinedOrder)} goal={!deferred && value >= maxScore} stopped={false} rest={countingDown || deferred && p.finished} />
-          </span>}
-        </div>
+        <div className="race-track" aria-hidden="true" />
         <span className="race-score">{value} / {maxScore}{unit}{p.finished && <small>{deferred ? '提出済み' : '完了'}</small>}</span>
       </li>;
     })}
@@ -261,8 +257,7 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
   return <section className={`panel host-progress host-race${ranked ? ' host-ranked-race' : ''}${light ? ' is-light' : ''}${collecting ? ' host-collecting' : ''}`}>
     {collecting && <CollectingParade roomId={snapshot.room.code} participants={participants} light={light} />}
     <div className="host-progress-heading">
-      {!collecting && <h1>{countingDown ? 'まもなく開始' : '進行状況'}</h1>}
-      {countingDown && <p className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</p>}
+      {!collecting && <h1>{countingDown ? <>まもなく開始 <span className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</span></> : '進行状況'}</h1>}
       {ranked && <p className="race-order-note">{deferred ? '解答進捗順（成績順位ではありません）' : '暫定順位'}</p>}
       <p>{deferred ? '提出済み' : '完了'} {participants.filter(p => p.finished).length} / {participants.length}人</p>
     </div>
@@ -274,8 +269,8 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
   </section>;
 }
 
-function RankedRaceList({ participants, roomCode, maxScore, deferred, unit }: {
-  participants: Participant[]; roomCode: string; maxScore: number; deferred: boolean; unit: string;
+function RankedRaceList({ participants, roomCode, maxScore, deferred, unit, waiting }: {
+  participants: Participant[]; roomCode: string; maxScore: number; deferred: boolean; unit: string; waiting: boolean;
 }) {
   const previousIds = useRef<string[]>([]);
   const rows = useMemo(() => raceRows(participants, deferred, previousIds.current), [participants, deferred]);
@@ -289,7 +284,7 @@ function RankedRaceList({ participants, roomCode, maxScore, deferred, unit }: {
       const progress = maxScore > 0 ? Math.min(1, Math.max(0, value / maxScore)) : 0;
       return <li key={participant.id} className="race-lane">
         <div className="race-label" style={{ fontSize: Math.max(18, 24 * scale) }}>
-          <strong>{rank}位</strong>
+          <strong>{waiting ? null : `${rank}位`}</strong>
           <span className="race-label-name" title={participant.nickname}>{participant.nickname}</span>
           <small>{deferred && '進捗 '}{value} / {maxScore}{unit}{participant.finished && <span className="race-finish-status">・{deferred ? '提出済み' : '完了'}</span>}</small>
         </div>
@@ -299,7 +294,7 @@ function RankedRaceList({ participants, roomCode, maxScore, deferred, unit }: {
           <div className="race-position" style={{ left: `${progress * 100}%` }}>
             <div className="race-size" style={{ scale }}>
               <HostRunner id={participant.id} color={colorForRunner(roomCode, participant.joinedOrder)}
-                goal={!deferred && maxScore > 0 && value >= maxScore} stopped={false} rest={deferred && participant.finished} />
+                goal={!deferred && maxScore > 0 && value >= maxScore} stopped={false} rest={waiting || deferred && participant.finished} />
             </div>
           </div>
         </div>

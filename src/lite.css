@@ -235,6 +235,7 @@ main.home-shell { min-height: 100dvh; display: grid; place-items: center; paddin
 .host-progress-heading { display: grid; justify-items: center; text-align: center; }
 .host-progress-heading > p { margin: 0 0 18px; }
 .host-progress-heading > h1 { margin-bottom: 8px; }
+.host-progress-heading .countdown-number { font-size: inherit; font-variant-numeric: tabular-nums; }
 .host-progress .race-row { grid-template-columns: minmax(0, 1fr) minmax(64px, 3fr) minmax(62px, 1fr); }
 .race-name { overflow-wrap: anywhere; }
 .race-score { text-align: right; }
