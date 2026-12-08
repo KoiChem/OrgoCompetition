@@ -119,3 +119,21 @@ it('generates 15 distinct boards in both pairing modes when the range allows it'
 it('refuses 15 property-only questions when fewer than 15 approved targets are available', () => {
   expect(() => generateQuestionSet({ ...base, questionCount: 15, directions: ['C', 'D'] }, lcg(), DEFAULT_EXCLUSION)).toThrow(QuestionPreparationError);
 });
+
+it('suppresses repeated positions across seeded sets without eliminating them', () => {
+  for (const [mode, limit] of [['four', 12], ['onePair', 35], ['twoPair', 15]] as const) {
+    let repeated = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const questions = generateQuestionSet({ ...base, mode, questionCount: 10 }, lcg(seed), DEFAULT_EXCLUSION);
+      const positions = questions.map(q => {
+        if (q.prompt.kind === 'four') return [String(q.prompt.choices.findIndex(c => c.id === q.answer.targetId))];
+        return [q.prompt.structures, q.prompt.names].map(cards =>
+          cards.flatMap((id, index) => q.answer.targetIds!.includes(id) ? [index] : []).join(','));
+      });
+      if (positions.some((row, i) => i >= 2 && row.some((p, side) =>
+        p === positions[i - 1][side] && p === positions[i - 2][side]))) repeated++;
+    }
+    expect(repeated, mode).toBeGreaterThan(0);
+    expect(repeated, mode).toBeLessThan(limit * 2);
+  }
+});

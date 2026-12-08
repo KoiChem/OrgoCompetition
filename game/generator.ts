@@ -120,6 +120,77 @@ function fourPrompt(direction: Direction, target: Compound, choices: Compound[],
   return { kind: 'four' as const, direction, properties: target.properties, choices: ordered.map(c => ({ id: c.id, structure: c.structureSvg })) };
 }
 
+function hasRun<T>(positions: readonly T[], length: number): boolean {
+  let run = 1;
+  for (let i = 1; i < positions.length; i++) {
+    run = positions[i] === positions[i - 1] ? run + 1 : 1;
+    if (run >= length) return true;
+  }
+  return false;
+}
+
+function fourPlacementScore(positions: readonly number[]): number {
+  const counts = [0, 0, 0, 0];
+  for (const position of positions) counts[position]++;
+  const uneven = Math.max(...counts) - Math.min(...counts) > 2;
+  return 2 * Number(hasRun(positions, 3)) + Number(uneven);
+}
+
+function placeFourChoices(questions: InternalQuestion[], random: Random) {
+  const cards = questions.map(q => {
+    if (q.prompt.kind !== 'four') throw new TypeError('四択の問題が必要です');
+    return { prompt: q.prompt, correctId: q.answer.targetId };
+  });
+  const positions = (rows: typeof cards[number]['prompt']['choices'][]) =>
+    rows.map((row, i) => row.findIndex(choice => choice.id === cards[i].correctId));
+
+  let best = cards.map(({ prompt }) => prompt.choices);
+  let bestScore = fourPlacementScore(positions(best));
+  for (let i = 1; i < 4 && bestScore > 0; i++) {
+    const candidate = cards.map(({ prompt }) => shuffled(prompt.choices, random));
+    const score = fourPlacementScore(positions(candidate));
+    if (score < bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  cards.forEach(({ prompt }, i) => { prompt.choices = best[i]; });
+}
+
+function pairPlacementScore(
+  rows: readonly string[][], targets: readonly string[][], structureSide: boolean,
+): number {
+  const positions = rows.map((row, i) => row.flatMap((id, slot) => targets[i].includes(id) ? [slot] : []));
+  const repeated = Number(hasRun(positions.map(slots => slots.join(',')), 3));
+  const fourCards = rows.every(row => row.length === 4);
+  if (!fourCards) return repeated;
+  if (targets[0].length === 1) {
+    // On the structure side, slots 0–1 and 2–3 share a visible row.
+    return repeated + Number(structureSide && hasRun(positions.map(([slot]) => Math.floor(slot / 2)), 4));
+  }
+  const counts = [0, 0, 0, 0];
+  for (const slots of positions) for (const slot of slots) counts[slot]++;
+  const concentration = Math.ceil(rows.length / 2 + Math.sqrt(rows.length));
+  return repeated + Number(counts.some(count => count >= concentration));
+}
+
+function placePairCards(questions: InternalQuestion[], random: Random) {
+  const cards = questions.map(q => {
+    if (q.prompt.kind !== 'pair' || !q.answer.targetIds) throw new TypeError('ペアの問題が必要です');
+    return { prompt: q.prompt, targets: q.answer.targetIds };
+  });
+  const targets = cards.map(card => card.targets);
+  for (const side of ['structures', 'names'] as const) {
+    const current = cards.map(card => card.prompt[side]);
+    const score = pairPlacementScore(current, targets, side === 'structures');
+    if (score === 0) continue;
+    const candidate = current.map(row => shuffled(row, random));
+    if (pairPlacementScore(candidate, targets, side === 'structures') < score) {
+      cards.forEach(({ prompt }, i) => { prompt[side] = candidate[i]; });
+    }
+  }
+}
+
 export function generateQuestionSet(settings: OrgoGameSettings, random: Random = Math.random, exclusion: ExclusionProfile): InternalQuestion[] {
   validateGameSettings(settings);
   const questions: InternalQuestion[] = [];
@@ -164,6 +235,7 @@ export function generateQuestionSet(settings: OrgoGameSettings, random: Random =
     });
     const mixed = shuffled(questions, random);
     mixed.forEach((q, i) => { (q as { ordinal: number }).ordinal = i; });
+    placeFourChoices(mixed, random);
     return freeze(mixed);
   }
   // Pairing modes
@@ -189,6 +261,7 @@ export function generateQuestionSet(settings: OrgoGameSettings, random: Random =
       },
     });
   }
+  placePairCards(questions, random);
   return freeze(questions);
 }
 
