@@ -408,7 +408,7 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
   const answered = questions.filter(q => q.fields.every(f => selections[`${q.id}:${f.id}`])).length;
   const error = syncError && <p role="alert" className="error">{syncError}</p>;
 
-  if (reviewing) return <section className="panel play-panel play-review">
+  if (reviewing) return <section className="panel play-panel play-review deferred-review">
     <h2>全解答確認</h2>
     <p>回答済み {answered}問 / {questions.length}問</p>
     <ol className="review-list">{questions.map((q, i) => <li className="review-item" key={q.id}>
@@ -419,7 +419,6 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
     </li>)}</ol>
     {error}
     <div className="play-actions">
-      <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => { setReviewReturn(false); setReviewing(false); }}>解答に戻る</button>
       <button type="button" className="primary-action review-submit" disabled={!connected || !canEdit} onClick={() => void submit(false)}>{busy ? '送信中…' : '提出する'}</button>
     </div>
   </section>;

@@ -599,3 +599,26 @@ input[type="text"], input[type="email"], input[type="search"], input:not([type])
 .pair-name-row:not(:has(.pair-confirm)) { grid-template-columns: minmax(0, 1fr); }
 .review-options li.correct-choice { border-color: #25804a; box-shadow: inset 0 0 0 1px #25804a; }
 .correct-choice > span { color: #176236; font-weight: 700; }
+
+.answer-room:has(> .deferred-review) {
+  height: 100dvh;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+.answer-room > .deferred-review {
+  order: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.deferred-review > :is(h2, p, .play-actions) { margin-block: 0; }
+.deferred-review .review-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.deferred-review > .play-actions { flex-shrink: 0; }
