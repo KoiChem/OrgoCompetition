@@ -256,11 +256,10 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
 
   return <section className={`panel host-progress host-race${ranked ? ' host-ranked-race' : ''}${light ? ' is-light' : ''}${collecting ? ' host-collecting' : ''}`}>
     {collecting && <CollectingParade roomId={snapshot.room.code} participants={participants} light={light} />}
-    <div className="host-progress-heading">
-      {!collecting && <h1>{countingDown ? <>まもなく開始 <span className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</span></> : '進行状況'}</h1>}
-      {ranked && <p className="race-order-note">{deferred ? '解答進捗順（成績順位ではありません）' : '暫定順位'}</p>}
-      <p>{deferred ? '提出済み' : '完了'} {participants.filter(p => p.finished).length} / {participants.length}人</p>
-    </div>
+    {(countingDown || collecting) && <div className="host-progress-heading">
+      {countingDown && <h1>まもなく開始 <span className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</span></h1>}
+      {collecting && <p>{deferred ? '提出済み' : '完了'} {participants.filter(p => p.finished).length} / {participants.length}人</p>}
+    </div>}
     {collecting ? <details><summary>参加者の進捗を表示</summary>{rows}</details> : rows}
     {!collecting && <div className="play-actions">
       <button type="button" className="secondary-button" aria-pressed={light} onClick={toggleMotion}>軽量表示 {light ? 'ON' : 'OFF'}</button>

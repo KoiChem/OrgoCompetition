@@ -241,7 +241,6 @@ main.home-shell { min-height: 100dvh; display: grid; place-items: center; paddin
 .race-score { text-align: right; }
 .race-score small, .ranking-list small { display: block; }
 .panel.host-ranked-race { padding-inline: clamp(12px, 1.6vw, 16px); }
-.host-progress-heading > .race-order-note { margin-bottom: 4px; font-weight: 700; }
 .ranked-race-list {
   gap: 0;
   padding-block: 8px;
