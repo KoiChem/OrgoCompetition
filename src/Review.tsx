@@ -71,7 +71,10 @@ export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
     <h3>{q.ordinal + 1}問目</h3>
     <ReviewPrompt prompt={q.prompt} correctPairs={q.correctValues} correctChoice={q.prompt.kind === 'four' ? q.correctValues?.[0] : undefined} />
     {q.fields.map((f, index) => {
-      if (q.prompt.kind === 'pair' && f.state === 'correct') return <div key={f.id} className="review-field state-correct"><span className="review-state">○ 正解</span></div>;
+      if (q.prompt.kind === 'pair' && f.state === 'correct') {
+        const pairIndex = q.correctValues?.indexOf(f.lastValue ?? '') ?? -1;
+        return <div key={f.id} className={`review-field state-correct review-pair-${pairIndex + 1}`}><span className="review-state">○ 正解</span></div>;
+      }
       const full = answerContent(q.prompt, f.lastValue);
       const content = full && q.prompt.kind === 'four'
         ? q.prompt.direction === 'A' || q.prompt.direction === 'D' ? { path: full.path } : { name: full.name }

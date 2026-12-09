@@ -227,15 +227,6 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
   const collecting = state === 'COLLECTING';
   const countingDown = state === 'COUNTDOWN';
   const [busy, setBusy] = useState(false);
-  const [light, setLight] = useState(() => {
-    try { return localStorage.getItem('orgo-lite:host-motion') === 'light'; }
-    catch { return false; }
-  });
-  const toggleMotion = () => {
-    const next = !light;
-    setLight(next);
-    try { localStorage.setItem('orgo-lite:host-motion', next ? 'light' : 'normal'); } catch { /* motion preference is optional */ }
-  };
   const end = async () => {
     if (!confirm('競技を中断して終了しますか？')) return;
     setBusy(true);
@@ -254,15 +245,14 @@ function HostRace({ snapshot, send, connected, untilStart }: { snapshot: Snapsho
     })}
   </ul>;
 
-  return <section className={`panel host-progress host-race${ranked ? ' host-ranked-race' : ''}${light ? ' is-light' : ''}${collecting ? ' host-collecting' : ''}`}>
-    {collecting && <CollectingParade roomId={snapshot.room.code} participants={participants} light={light} />}
+  return <section className={`panel host-progress host-race${ranked ? ' host-ranked-race' : ''}${collecting ? ' host-collecting' : ''}`}>
+    {collecting && <CollectingParade roomId={snapshot.room.code} participants={participants} />}
     {(countingDown || collecting) && <div className="host-progress-heading">
       {countingDown && <h1>まもなく開始 <span className="countdown-number" aria-live="off">{Math.max(1, Math.ceil(untilStart / 1000))}</span></h1>}
       {collecting && <p>{deferred ? '提出済み' : '完了'} {participants.filter(p => p.finished).length} / {participants.length}人</p>}
     </div>}
     {collecting ? <details><summary>参加者の進捗を表示</summary>{rows}</details> : rows}
     {!collecting && <div className="play-actions">
-      <button type="button" className="secondary-button" aria-pressed={light} onClick={toggleMotion}>軽量表示 {light ? 'ON' : 'OFF'}</button>
       {state === 'RUNNING' && <button type="button" className="danger-button" disabled={!connected || busy} onClick={() => void end()}>中断して終了</button>}
     </div>}
   </section>;

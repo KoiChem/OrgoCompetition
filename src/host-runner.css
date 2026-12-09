@@ -64,8 +64,3 @@
   transition: scale .3s ease;
 }
 .host-race.is-light :is(.race-marker, .race-position, .race-size) { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .host-race :is(.race-marker, .race-position, .race-size) { transition: none; }
-  .host-race .race-runner, .host-race .race-runner * { animation: none; }
-  .host-race .runner-sweat { display: none; }
-}
