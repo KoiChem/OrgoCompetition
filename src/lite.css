@@ -633,7 +633,7 @@ input[type="text"], input[type="email"], input[type="search"], input:not([type])
 @media(prefers-reduced-motion:reduce) { .mate-progress-value[data-stage="late"] { animation:none; } }
 
 .mate-progress-person { padding:1px 4px; border-radius:4px; }
-.mate-progress-person[data-stage="half"] { color:#075985; font-weight:600; }
+.mate-progress-person[data-stage="half"] { color:#075985; font-weight:600; background:#dceef7; }
 .mate-progress-person[data-stage="late"] { color:#075985; font-weight:700; animation:mate-whole-blink 1.2s steps(1,end) infinite; }
 .mate-progress-person .mate-progress-value { color:inherit; font-weight:inherit; background:transparent; animation:none; }
 @keyframes mate-whole-blink { 0%,100% { background:#cce5f2; } 50% { background:transparent; } }
