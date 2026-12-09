@@ -225,7 +225,7 @@ export class OrgoRoom extends DurableObject<OrgoEnv> {
       if (changed || message.type === 'hello') await this.schedule(room);
       this.send(ws, { type: 'ack', requestId: message.requestId, state: this.snapshot(principal, message.type === 'review'), ...(verdict ? { verdict } : {}) });
       if (changed || joined) this.broadcastState(ws);
-      else if (progress) for (const host of this.ctx.getWebSockets()) if (this.principal(host)?.role === 'teacher') this.send(host, { type: 'progress', participant: progress, serverNow: Date.now() });
+      else if (progress) for (const host of this.ctx.getWebSockets()) if (this.principal(host)?.role === 'teacher' || room.kind === 'mate') this.send(host, { type: 'progress', participant: progress, serverNow: Date.now() });
     } catch (error) {
       const e = error instanceof RoomError ? error : error instanceof QuestionPreparationError ? new RoomError('question_preparation_failed', error.message) : new RoomError('invalid_message', '送信内容を確認してください');
       const p = this.principal(ws); let state: Snapshot | undefined; try { if (p) state = this.snapshot(p); } catch { }

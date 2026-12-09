@@ -1,3 +1,4 @@
+import { MateProgress } from './MateProgress';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COMPOUND_BY_ID, type AnswerFieldId, type PublicQuestion } from '../game/types';
 import type { ClientMessage, ServerMessage, Snapshot, Verdict } from './protocol';
@@ -204,7 +205,7 @@ function ImmediatePlayer({ snapshot, send, verdictSignal, connected, onReview }:
   };
 
   return <section className="panel play-panel play-question">
-    <p className="question-progress">{question.ordinal + 1}問目 / {snapshot.room.settings.questionCount}問　スコア {own?.correctCount ?? 0} / {snapshot.room.maxScore}</p>
+    <div className="question-progress-row"><p className="question-progress">{question.ordinal + 1}問目 / {snapshot.room.settings.questionCount}問　スコア {own?.correctCount ?? 0} / {snapshot.room.maxScore}</p><MateProgress snapshot={snapshot} /></div>
     {question.prompt.kind === 'four' ? <>
       <FourPromptView question={question} />
       <div className="choice-list">
@@ -424,7 +425,7 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
   </section>;
 
   return <section className="panel play-panel play-question">
-    <p className="question-progress">{question.ordinal + 1}問目 / {questions.length}問　回答済み {answered}問</p>
+    <div className="question-progress-row"><p className="question-progress">{question.ordinal + 1}問目 / {questions.length}問　回答済み {answered}問</p><MateProgress snapshot={snapshot} /></div>
     {question.prompt.kind === 'four' ? <>
       <FourPromptView question={question} />
       <div className="choice-list">

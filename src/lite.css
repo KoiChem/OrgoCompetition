@@ -621,3 +621,13 @@ input[type="text"], input[type="email"], input[type="search"], input:not([type])
   overscroll-behavior-y: contain;
 }
 .deferred-review > .play-actions { flex-shrink: 0; }
+.question-progress-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.question-progress-row > .question-progress { flex:0 1 auto; white-space:nowrap; }
+.mate-progress { display:flex; align-items:center; gap:12px; min-width:80px; flex:1 1 0; overflow-x:auto; white-space:nowrap; font-size:.86rem; color:var(--ink-sub); }
+.mate-progress-person { display:inline-flex; align-items:center; flex-shrink:0; gap:2px; }
+.mate-progress-name { max-width:5em; overflow:hidden; text-overflow:ellipsis; }
+.mate-progress-value { display:inline-block; text-align:center; font-variant-numeric:tabular-nums; padding:1px 3px; border-radius:4px; font-weight:400; }
+.mate-progress-value[data-stage="half"] { color:#075985; font-weight:600; }
+.mate-progress-value[data-stage="late"] { color:#075985; font-weight:700; background:#dceef7; animation:mate-progress-pulse 3s ease-in-out infinite; }
+@keyframes mate-progress-pulse { 0%,100% { background-color:#eaf4f9; } 50% { background-color:#cce5f2; } }
+@media(prefers-reduced-motion:reduce) { .mate-progress-value[data-stage="late"] { animation:none; } }
