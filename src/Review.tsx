@@ -5,7 +5,7 @@ function Structure({ path, label }: { path?: string; label: string }) {
   return path ? <img className="structure-img small" src={`/${path}`} alt={label} /> : null;
 }
 
-export function ReviewPrompt({ prompt, correctChoice }: { prompt: QuestionPrompt; correctChoice?: string }) {
+export function ReviewPrompt({ prompt, correctChoice, correctPairs = [] }: { prompt: QuestionPrompt; correctChoice?: string; correctPairs?: string[] }) {
   if (prompt.kind === 'four') return <div className="review-prompt">
     {prompt.targetName && <p className="prompt-name">{prompt.targetName}</p>}
     <Structure path={prompt.targetStructure} label="問題の構造式" />
@@ -17,11 +17,15 @@ export function ReviewPrompt({ prompt, correctChoice }: { prompt: QuestionPrompt
       </li>)}
     </ol>
   </div>;
+  const pairClass = (id: string) => {
+    const index = correctPairs.findIndex(value => value === `${id}=${id}`);
+    return index < 0 ? undefined : `review-pair-${index + 1}`;
+  };
   return <div className="review-prompt">
     <ol className="review-options" aria-label="問題の構造式">
-      {prompt.structures.map((id, i) => <li key={id}><Structure path={COMPOUND_BY_ID.get(id)?.structureSvg} label={`構造 ${i + 1}`} /></li>)}
+      {prompt.structures.map((id, i) => <li key={id} className={pairClass(id)}><Structure path={COMPOUND_BY_ID.get(id)?.structureSvg} label={`構造 ${i + 1}`} /></li>)}
     </ol>
-    <p className="review-choices">{prompt.names.map(id => COMPOUND_BY_ID.get(id)?.nameJa).join(' / ')}</p>
+    <p className="review-choices">{prompt.names.map((id, index) => <span key={id}>{index > 0 && ' / '}<span className={pairClass(id)}>{COMPOUND_BY_ID.get(id)?.nameJa}</span></span>)}</p>
   </div>;
 }
 
@@ -67,8 +71,9 @@ export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
     const remaining = q.correctValues?.filter(value => !earned.has(value)) ?? [];
     return <li key={q.id} className="review-item">
     <h3>{q.ordinal + 1}問目</h3>
-    <ReviewPrompt prompt={q.prompt} correctChoice={q.prompt.kind === 'four' ? q.correctValues?.[0] : undefined} />
+    <ReviewPrompt prompt={q.prompt} correctPairs={q.correctValues} correctChoice={q.prompt.kind === 'four' ? q.correctValues?.[0] : undefined} />
     {q.fields.map((f, index) => {
+      if (q.prompt.kind === 'pair' && f.state === 'correct') return <div key={f.id} className="review-field state-correct"><span className="review-state">○ 正解</span></div>;
       const full = answerContent(q.prompt, f.lastValue);
       const content = full && q.prompt.kind === 'four'
         ? q.prompt.direction === 'A' || q.prompt.direction === 'D' ? { path: full.path } : { name: full.name }
