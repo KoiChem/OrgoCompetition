@@ -13,7 +13,6 @@ export function ReviewPrompt({ prompt, correctChoice, correctPairs = [] }: { pro
     <ol className="review-options" aria-label="問題の選択肢">
       {prompt.choices.map((choice, i) => <li key={choice.id} className={choice.id === correctChoice ? 'correct-choice' : undefined}>
         {choice.name ?? <Structure path={choice.structure} label={`選択肢 ${i + 1} の構造式`} />}
-        {choice.id === correctChoice && <span>○ 正答</span>}
       </li>)}
     </ol>
   </div>;

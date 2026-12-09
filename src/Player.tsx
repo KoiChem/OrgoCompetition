@@ -449,7 +449,11 @@ function DeferredPlayer({ snapshot, send, connected, serverNow }: {
     </>}
     <div className="play-actions pager">
       <button type="button" className="secondary-button" disabled={!canEdit || index === 0} onClick={() => goto(index - 1)}>前の問題</button>
-      <button type="button" className="secondary-button" disabled={!canEdit || lastQuestion} onClick={nextQuestion}>次の問題</button>
+      {question.prompt.kind === 'four' ? <button type="button"
+        className={selections[`${question.id}:choice`] ? 'primary-action' : 'secondary-button'}
+        disabled={!canEdit} onClick={() => { if (reviewReturn) setReviewing(true); else nextQuestion(); }}>
+        {selections[`${question.id}:choice`] ? '確定' : 'パス'}
+      </button> : <button type="button" className="secondary-button" disabled={!canEdit || lastQuestion} onClick={nextQuestion}>次の問題</button>}
       <button type="button" className="secondary-button" disabled={!canEdit} onClick={() => setReviewing(true)}>全解答確認</button>
     </div>
     <div className="question-dots">
