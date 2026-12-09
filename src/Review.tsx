@@ -67,8 +67,6 @@ const STATE_LABEL = { correct: '○ 正解', incorrect: '× 不正解', passed: 
 
 export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
   return <ol className="review-list">{questions.map(q => {
-    const earned = new Set(q.fields.filter(f => f.state === 'correct').map(f => f.lastValue));
-    const remaining = q.correctValues?.filter(value => !earned.has(value)) ?? [];
     return <li key={q.id} className="review-item">
     <h3>{q.ordinal + 1}問目</h3>
     <ReviewPrompt prompt={q.prompt} correctPairs={q.correctValues} correctChoice={q.prompt.kind === 'four' ? q.correctValues?.[0] : undefined} />
@@ -85,12 +83,7 @@ export function ReviewList({ questions }: { questions: ReviewQuestion[] }) {
         {f.attempts > 1 && <span>{f.attempts}回挑戦</span>}
       </div>;
     })}
-    {q.prompt.kind === 'pair' && remaining.length > 0 && <div className="review-field"><span>正答</span>
-      {remaining.map(value => {
-        const content = answerContent(q.prompt, value);
-        return content && <Answer key={value} content={content} label="正答の構造式" />;
-      })}
-    </div>}
+
   </li>;
   })}</ol>;
 }
